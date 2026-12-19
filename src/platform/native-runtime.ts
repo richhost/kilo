@@ -171,7 +171,7 @@ function findSharpNodeFile(rootDir: string, pkg: string): string | undefined {
 
 export function assertBunRuntime(): void {
 	if (!process.versions.bun) {
-		throw new Error('Kilo requires Bun (>= 1.4.0). Node.js is not supported.');
+		throw new Error('Kilo requires Bun (>= 1.5.0). Node.js is not supported.');
 	}
 }
 

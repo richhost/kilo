@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import type { GpuixEvent } from 'gpuix-svelte';
 	import { activates } from 'gpuix-svelte-ui/keys';
 	import { aria_disabled, own_hitbox, test_id } from 'gpuix-svelte-ui/shared';
 
@@ -23,7 +24,7 @@
 		size?: 'sm' | 'md';
 		disabled?: boolean;
 		label?: string | null;
-		onclick?: () => void;
+		onclick?: (e?: GpuixEvent) => void;
 		onmouseenter?: () => void;
 		onmouseleave?: () => void;
 		onfocus?: () => void;
@@ -31,8 +32,8 @@
 		testid?: string | null;
 	} = $props();
 
-	function press() {
-		if (!disabled) onclick?.();
+	function press(e?: GpuixEvent) {
+		if (!disabled) onclick?.(e);
 	}
 </script>
 

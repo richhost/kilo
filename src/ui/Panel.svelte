@@ -101,7 +101,7 @@
 	</div>
 
 	{#if space}
-		<ScrollArea gap={0} pad="0">
+		<ScrollArea gap={0} pad="0" stripTop={48}>
 			<div class="section">
 				<TextField
 					label="Space name"
@@ -204,6 +204,7 @@
 
 <style>
 	.panel {
+		position: relative;
 		display: flex;
 		flex-direction: column;
 		flex-shrink: 0;

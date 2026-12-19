@@ -17,7 +17,7 @@
 	import { APP_ICONS } from './icons.ts';
 	import { dropdownMotion } from './motion.ts';
 	import PillButton from './PillButton.svelte';
-	import ScrollArea from './ScrollArea.svelte';
+	import VirtualList from './VirtualList.svelte';
 
 	let aboutOpen = $state(false);
 	let deleteTargetId = $state<string | null>(null);
@@ -141,8 +141,14 @@
 		<div class="section-head">Spaces</div>
 	{/if}
 
-	<ScrollArea gap={4} pad={isMac ? '6px 10px 10px' : '10px'}>
-		{#each ui.spaces as space (space.id)}
+	<VirtualList
+		items={ui.spaces}
+		rowHeight={60}
+		keyOf={(space) => space.id}
+		pad={isMac ? '8px 14px 8px 10px' : '10px 14px 10px 10px'}
+		padY={isMac ? 8 : 10}
+	>
+		{#snippet row(space)}
 			{@const count = rowsOf(space.id).length}
 			{@const selected = space.id === ui.currentId}
 			<div
@@ -172,8 +178,8 @@
 				</div>
 				<div class="space-meta">{spaceSummary(space)}</div>
 			</div>
-		{/each}
-	</ScrollArea>
+		{/snippet}
+	</VirtualList>
 
 	<FadeMenu
 		open={spaceMenuOpen}
@@ -329,8 +335,12 @@
 	.space {
 		display: flex;
 		flex-direction: column;
+		justify-content: center;
 		gap: 2px;
-		padding: 8px 10px;
+		height: 56px;
+		box-sizing: border-box;
+		margin-bottom: 4px;
+		padding: 7px 10px;
 		border-width: 1px;
 		border-style: solid;
 		border-color: transparent;

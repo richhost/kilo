@@ -8,7 +8,7 @@ import path from 'node:path';
 import { build } from 'gpuix-svelte/build';
 
 if (!process.versions.bun) {
-	throw new Error('Kilo build requires Bun (>= 1.4.0). Run `bun run build` instead.');
+	throw new Error('Kilo build requires Bun (>= 1.5.0). Run `bun run build` instead.');
 }
 
 type CollectedAsset = {
@@ -53,37 +53,39 @@ function collectFiles(rootDir: string, dir: string, results: string[] = []): str
 	return results;
 }
 
-function collectNativeAssets(): CollectedAsset[] {
+function collectNativeAssets(includeSharp: boolean): CollectedAsset[] {
 	const assets: CollectedAsset[] = [];
-	const imgDir = path.resolve('node_modules', '@img');
-	if (!existsSync(imgDir)) {
-		throw new Error(`Missing sharp native directory: ${imgDir}`);
-	}
-
-	for (const entry of readdirSync(imgDir, { withFileTypes: true })) {
-		if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
-		if (!isTargetSharpPackage(entry.name)) continue;
-
-		const libDir = path.join(imgDir, entry.name, 'lib');
-		for (const relUnderLib of collectFiles(libDir, libDir)) {
-			const rel = `node_modules/@img/${entry.name}/lib/${relUnderLib}`;
-			assets.push({
-				importPath: `./${rel}`,
-				relativePath: rel,
-				fullPath: path.resolve(rel),
-				executable: !relUnderLib.toLowerCase().endsWith('.dll')
-			});
+	if (includeSharp) {
+		const imgDir = path.resolve('node_modules', '@img');
+		if (!existsSync(imgDir)) {
+			throw new Error(`Missing sharp native directory: ${imgDir}`);
 		}
-	}
 
-	const hasNodeAddon = assets.some((asset) => asset.relativePath.endsWith('.node'));
-	const hasLibvips = assets.some((asset) =>
-		path.basename(asset.relativePath).toLowerCase().includes('vips')
-	);
-	if (!hasNodeAddon || !hasLibvips) {
-		throw new Error(
-			`Incomplete sharp prebuild for ${target}: nodeAddon=${hasNodeAddon}, libvips=${hasLibvips}`
+		for (const entry of readdirSync(imgDir, { withFileTypes: true })) {
+			if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
+			if (!isTargetSharpPackage(entry.name)) continue;
+
+			const libDir = path.join(imgDir, entry.name, 'lib');
+			for (const relUnderLib of collectFiles(libDir, libDir)) {
+				const rel = `node_modules/@img/${entry.name}/lib/${relUnderLib}`;
+				assets.push({
+					importPath: `./${rel}`,
+					relativePath: rel,
+					fullPath: path.resolve(rel),
+					executable: !relUnderLib.toLowerCase().endsWith('.dll')
+				});
+			}
+		}
+
+		const hasNodeAddon = assets.some((asset) => asset.relativePath.endsWith('.node'));
+		const hasLibvips = assets.some((asset) =>
+			path.basename(asset.relativePath).toLowerCase().includes('vips')
 		);
+		if (!hasNodeAddon || !hasLibvips) {
+			throw new Error(
+				`Incomplete sharp prebuild for ${target}: nodeAddon=${hasNodeAddon}, libvips=${hasLibvips}`
+			);
+		}
 	}
 
 	const fontsDir = path.resolve('assets', 'fonts');
@@ -117,7 +119,14 @@ async function computeFingerprint(assets: CollectedAsset[]): Promise<string> {
 	return hash.digest('hex').slice(0, 16);
 }
 
-const collected = collectNativeAssets();
+const aot = Bun.argv.includes('--aot');
+const trim = Bun.argv.includes('--trim');
+const archive = Bun.argv.includes('--archive');
+
+// Under Bun 1.5 `--aot`, constant `require()` paths bypass `Module.prototype.require` and Bun
+// auto-embeds `sharp`'s `.node` addon and sibling libraries. Re-importing the same `.node` file
+// `with { type: 'file' }` collides with AOT module resolution and crashes at startup.
+const collected = collectNativeAssets(!aot);
 const fingerprint = await computeFingerprint(collected);
 
 const importLines = collected.map(
@@ -150,9 +159,9 @@ await Bun.write(GENERATED_ENTRY_FILE, generatedEntrySource);
 try {
 	const result = await build({
 		entry: GENERATED_ENTRY_FILE,
-		archive: Bun.argv.includes('--archive'),
-		aot: Bun.argv.includes('--aot'),
-		trim: Bun.argv.includes('--trim')
+		archive,
+		aot,
+		trim
 	});
 
 	console.log(

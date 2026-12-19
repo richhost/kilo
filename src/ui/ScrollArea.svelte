@@ -1,177 +1,167 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { get_native, type GpuixEvent, type Native, type ShadowNode } from 'gpuix-svelte';
+	import { get_native, read_native, type GpuixEvent, type ShadowNode } from 'gpuix-svelte';
 
 	const {
 		children,
 		gap = 8,
-		pad = '0'
+		pad = '0',
+		stripTop = 0
 	}: {
 		children: Snippet;
 		gap?: number;
 		pad?: string;
+		stripTop?: number;
 	} = $props();
 
+	const NATIVE_THUMB_MIN = 20;
+
 	let column: ShadowNode | null = null;
-	let thumb = $state({ top: 0, height: 0 });
-	let drag = $state<{ y: number; offset: number } | null>(null);
-	let column_height = 0;
-	let content_height = 0;
-	let scroll_y = 0;
+	let stripNode: ShadowNode | null = null;
+	let stripHovered = $state(false);
+	let drag = $state<{
+		startY: number;
+		startOffset: number;
+		maxScroll: number;
+		travel: number;
+	} | null>(null);
 
-	type Metrics = { native: Native; viewport: number; total: number; offset: number };
+	function measureColumn(col: ShadowNode): {
+		viewport: number;
+		total: number;
+		offset: number;
+	} | null {
+		const id = col.nativeId;
+		if (id == null) return null;
+		return read_native((native) => {
+			const colBox = native.getElementBounds(id);
+			const at = native.getScrollOffset(id);
+			if (!colBox || !at || colBox.height <= 0) return null;
 
-	function metrics(): Metrics | null {
-		const native = get_native();
-		if (!native || !column?.nativeId || column_height <= 0 || content_height <= 0) return null;
-		return { native, viewport: column_height, total: content_height, offset: scroll_y };
+			let contentH = 0;
+			let count = 0;
+			const visit = (node: ShadowNode | null) => {
+				for (let c = node; c; c = c.next) {
+					if (c.nativeId != null) {
+						const box = native.getElementBounds(c.nativeId);
+						if (box && box.height > 0) {
+							contentH += box.height;
+							count++;
+						}
+					} else if (c.first) {
+						visit(c.first);
+					}
+				}
+			};
+			visit(col.first);
+			if (count > 1) contentH += (count - 1) * gap;
+
+			return {
+				viewport: colBox.height,
+				total: Math.max(contentH, -at[1] + colBox.height),
+				offset: at[1]
+			};
+		});
 	}
 
-	function place(m: Metrics, offset: number) {
-		let top = 0;
-		let height = 0;
-		if (m.total > m.viewport) {
-			const h = Math.min(m.viewport, Math.max(24, (m.viewport / m.total) * m.viewport));
-			height = Math.round(h);
-			const maxTop = Math.max(0, m.viewport - height);
-			top = Math.max(
-				0,
-				Math.min(maxTop, Math.round((-offset / (m.total - m.viewport)) * (m.viewport - h)))
-			);
-		}
-		if (top !== thumb.top || height !== thumb.height) {
-			thumb = { top, height };
-		}
-	}
-
-	function update() {
-		const m = metrics();
+	function grabStrip(e: GpuixEvent) {
+		if (e.button !== 0 || e.y === undefined || !column || column.nativeId == null) return;
+		const m = measureColumn(column);
 		if (!m) return;
-		place(m, m.offset);
+
+		const maxScroll = m.total - m.viewport;
+		if (maxScroll <= 0.5) return;
+
+		const thumbH = Math.min(m.viewport, Math.max(NATIVE_THUMB_MIN, (m.viewport * m.viewport) / m.total));
+		const travel = m.viewport - thumbH;
+		if (travel <= 0) return;
+
+		const id = column.nativeId;
+		const stripId = stripNode?.nativeId;
+		const box = stripId == null ? null : read_native((n) => n.getElementBounds(stripId));
+		let startOffset = m.offset;
+		if (box) {
+			const localY = e.y - box.y;
+			const thumbTop = Math.max(0, Math.min(travel, (-m.offset / maxScroll) * travel));
+			if (localY < thumbTop - 4 || localY > thumbTop + thumbH + 4) {
+				const wantedTop = Math.max(0, Math.min(travel, localY - thumbH / 2));
+				startOffset = -(wantedTop / travel) * maxScroll;
+				get_native()?.scrollTo(id, 0, startOffset);
+			}
+		}
+
+		drag = { startY: e.y, startOffset, maxScroll, travel };
 	}
 
-	function grab(e: GpuixEvent) {
-		if (e.button !== 0 || e.y === undefined) return;
-		const m = metrics();
-		if (m) drag = { y: e.y, offset: m.offset };
-	}
-
-	function release() {
-		drag = null;
-	}
-
-	function drag_to(e: GpuixEvent) {
+	function dragStrip(e: GpuixEvent) {
 		if (drag === null) return;
 		if (e.pressedButton == null || e.y === undefined) {
-			release();
+			releaseStrip();
 			return;
 		}
-		const m = metrics();
-		if (!m || m.total <= m.viewport) return;
-
-		const travel = m.viewport - thumb.height;
-		if (travel <= 0) return;
-		const wanted = drag.offset - ((e.y - drag.y) / travel) * (m.total - m.viewport);
-		const offset = Math.max(m.viewport - m.total, Math.min(0, wanted));
-		scroll_y = offset;
-		m.native.scrollTo(column!.nativeId!, 0, offset);
-		place(m, offset);
+		const id = column?.nativeId;
+		if (id == null) return;
+		const offset = Math.max(
+			-drag.maxScroll,
+			Math.min(0, drag.startOffset - ((e.y - drag.startY) / drag.travel) * drag.maxScroll)
+		);
+		get_native()?.scrollTo(id, 0, offset);
 	}
 
-	function on_column_layout(e: GpuixEvent) {
-		column_height = e.height ?? 0;
-		update();
-	}
-
-	function on_content_layout(e: GpuixEvent) {
-		content_height = e.height ?? 0;
-		update();
-	}
-
-	function on_scroll_change(e: GpuixEvent) {
-		scroll_y = e.scrollY ?? 0;
-		update();
+	function releaseStrip() {
+		drag = null;
 	}
 </script>
 
-<div class="wrap">
-	<div
-		{@attach (node: ShadowNode) => {
-			column = node;
-			return () => {
-				column = null;
-			};
-		}}
-		onlayout={on_column_layout}
-		onscrollchange={on_scroll_change}
-		class="column"
-	>
-		<div onlayout={on_content_layout} class="content" style="gap: {gap}px; padding: {pad}">
-			{@render children()}
-		</div>
-	</div>
-
-	<div class="gutter">
-		<div
-			class="thumb"
-			class:dragging={drag !== null}
-			style:top="{thumb.top}px"
-			style:height="{thumb.height}px"
-			onmousedown={grab}
-			onmousemove={drag_to}
-			onmouseup={release}
-		></div>
-	</div>
+<div
+	{@attach (node: ShadowNode) => {
+		column = node;
+		return () => {
+			column = null;
+		};
+	}}
+	class="column"
+	class:hot={stripHovered || drag !== null}
+	style="gap: {gap}px; padding: {pad}"
+>
+	{@render children()}
 </div>
 
+<div
+	class="strip"
+	style:top="{stripTop}px"
+	{@attach (node: ShadowNode) => {
+		stripNode = node;
+		return () => {
+			stripNode = null;
+		};
+	}}
+	onmousedown={grabStrip}
+	onmousemove={dragStrip}
+	onmouseup={releaseStrip}
+	onmouseenter={() => (stripHovered = true)}
+	onmouseleave={() => (stripHovered = false)}
+></div>
+
 <style>
-	.wrap {
-		position: relative;
-		display: flex;
-		flex-direction: column;
-		flex-grow: 1;
-		flex-basis: 0;
-		min-height: 0;
-		min-width: 0;
-		width: 100%;
-		height: 100%;
-		overflow: hidden;
-	}
 	.column {
 		display: flex;
 		flex-direction: column;
 		flex-grow: 1;
-		flex-basis: 0;
 		min-height: 0;
-		height: 100%;
 		overflow-y: scroll;
+		scrollbar-width: 8px;
+		scrollbar-color: var(--scroller-thumb, #c4c4be);
 	}
-	.content {
-		display: flex;
-		flex-direction: column;
+	.column.hot {
+		scrollbar-color: var(--scroller-thumb-hover, #9c9c95);
 	}
-	.gutter {
+	.strip {
 		position: absolute;
-		top: 0;
-		right: 2px;
+		right: 0;
 		bottom: 0;
-		width: 5px;
-		pointer-events: none;
-	}
-	.thumb {
-		position: absolute;
-		left: 0;
-		width: 5px;
-		border-radius: 999px;
+		width: 10px;
 		cursor: default;
 		user-select: none;
-		pointer-events: auto;
-		background-color: var(--scroller-thumb, #404040);
-	}
-	.thumb:hover {
-		background-color: var(--scroller-thumb-hover, #5a5a5a);
-	}
-	.thumb.dragging {
-		background-color: var(--scroller-thumb-hover, #5a5a5a);
 	}
 </style>

@@ -1,4 +1,4 @@
-import { renameSync, rmSync } from 'node:fs';
+import { mkdirSync, renameSync, rmSync } from 'node:fs';
 import { dirname, extname, join } from 'node:path';
 import sharp from 'sharp';
 import type { FormatEnum } from 'sharp';
@@ -61,9 +61,7 @@ const getQuality = (format: SharpFormat, level: number): number => {
 	return Math.max(1, Math.min(100, Math.floor((11 - level) * 10 * quality)));
 };
 
-export const zip = async (
-	task: CompressTask
-): Promise<{ buffer: Buffer; format: SharpFormat }> => {
+const preparePipeline = async (task: CompressTask) => {
 	const needAnimated = animated(task.filepath);
 	const format = await getFormat(task);
 	const quality = getQuality(format, task.level);
@@ -76,7 +74,7 @@ export const zip = async (
 		? base.keepIccProfile().keepExif()
 		: base.rotate().keepIccProfile();
 
-	const buffer = await prepared
+	const pipeline = prepared
 		.resize({
 			width: task.width,
 			height: task.height
@@ -86,11 +84,50 @@ export const zip = async (
 			mozjpeg: sharpFormat === 'jpeg' ? true : undefined,
 			colors: format === 'gif' ? Number.parseInt(((quality * 256) / 100).toString(), 10) : undefined,
 			dither: format === 'gif' ? 0 : undefined
-		})
-		.toBuffer();
+		});
 
+	return { pipeline, format };
+};
+
+export const zip = async (
+	task: CompressTask
+): Promise<{ buffer: Buffer; format: SharpFormat }> => {
+	const { pipeline, format } = await preparePipeline(task);
+	const buffer = await pipeline.toBuffer();
 	return { buffer, format };
 };
+
+export async function compressToFile(
+	task: CompressTask,
+	options?: {
+		shouldCommit?: () => boolean;
+		resolveOutputPath?: (format: SharpFormat) => string;
+	}
+): Promise<{ size: number; filepath: string; format: SharpFormat } | null> {
+	const { pipeline, format } = await preparePipeline(task);
+	if (options?.shouldCommit && !options.shouldCommit()) return null;
+
+	const outFilepath = options?.resolveOutputPath ? options.resolveOutputPath(format) : task.outputPath;
+	const outDir = dirname(outFilepath);
+	mkdirSync(outDir, { recursive: true });
+	const tmpPath = join(outDir, `.kilo-${process.pid}-${crypto.randomUUID()}.tmp`);
+	let renamed = false;
+	try {
+		const info = await pipeline.toFile(tmpPath);
+		if (options?.shouldCommit && !options.shouldCommit()) return null;
+		renameSync(tmpPath, outFilepath);
+		renamed = true;
+		return {
+			size: info.size,
+			filepath: outFilepath,
+			format
+		};
+	} finally {
+		if (!renamed) {
+			rmSync(tmpPath, { force: true });
+		}
+	}
+}
 
 export async function output(
 	buffer: Buffer,

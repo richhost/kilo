@@ -1,27 +1,35 @@
 <script lang="ts">
-	import { set_image, type GpuixEvent, type ShadowNode } from 'gpuix-svelte';
-	import { Icon, Tooltip } from 'gpuix-svelte-ui';
-	import { bytes, isSamePath, parentFolderName, savedPercent } from '../core/paths.ts';
+	import { read_native, set_image_pixels, type GpuixEvent, type ShadowNode } from 'gpuix-svelte';
+	import { Icon } from 'gpuix-svelte-ui';
+	import { activates } from 'gpuix-svelte-ui/keys';
+	import { own_hitbox } from 'gpuix-svelte-ui/shared';
+	import { bytes, parentFolderName, savedPercent } from '../core/paths.ts';
 	import type { Row } from '../core/types.ts';
-	import { hasClipboardSupport } from '../platform/desktop.ts';
-	import { copyFile, deleteOutput, removeRow, retryRow, showFile } from '../state/actions.ts';
-	import { getThumb } from '../state/thumbs.ts';
-	import FadeMenu from './FadeMenu.svelte';
+	import { retryRow, showFile } from '../state/actions.ts';
+	import { getThumbPixels } from '../state/thumbs.ts';
 	import { APP_ICONS } from './icons.ts';
 	import PillButton from './PillButton.svelte';
 
-	const { file }: { file: Row } = $props();
+	const {
+		file,
+		visible = true,
+		menuOpen = false,
+		onopenmenu
+	}: {
+		file: Row;
+		visible?: boolean;
+		menuOpen?: boolean;
+		onopenmenu: (file: Row, pos: { x: number; y: number } | null) => void;
+	} = $props();
 
-	let open = $state(false);
-	let menuPos = $state<{ x: number; y: number } | null>(null);
 	let ready = $state(false);
 	let image: ShadowNode | null = null;
-	const canCopy = hasClipboardSupport();
+	let moreWrap: ShadowNode | null = null;
+	let loadedKey = '';
 
 	const filepath = $derived(file.filepath);
 	const name = $derived(file.filepath.split(/[/\\]/).pop() ?? file.filepath);
 	const parentDir = $derived(parentFolderName(file.filepath));
-	const overwritesSource = $derived(isSamePath(file.filepath, file.outputPath));
 	const percent = $derived(
 		file.status === 'completed' ? savedPercent(file.fileSize, file.outSize) : null
 	);
@@ -47,47 +55,27 @@
 		return '0%';
 	});
 
-	const openContextMenu = (e: GpuixEvent) => {
-		if (e.x === undefined || e.y === undefined) return;
-		menuPos = { x: e.x, y: e.y };
-		open = true;
+	const openContextMenu = (e?: GpuixEvent) => {
+		if (e?.x !== undefined && e?.y !== undefined) {
+			onopenmenu(file, { x: e.x, y: e.y });
+			return;
+		}
+		const id = moreWrap?.nativeId;
+		const box = id == null ? null : read_native((native) => native.getElementBounds(id));
+		onopenmenu(file, box ? { x: box.x + box.width, y: box.y + box.height } : null);
 	};
 
-	const items = $derived([
-		{
-			label: 'Show in folder',
-			disabled: file.status !== 'completed',
-			onselect: () => showFile(file)
-		},
-		{
-			label: 'Copy',
-			disabled: file.status !== 'completed' || !canCopy,
-			onselect: () => copyFile(file)
-		},
-		{
-			label: 'Retry',
-			disabled: file.status === 'processing',
-			onselect: () => retryRow(file)
-		},
-		{ label: 'Remove', onselect: () => removeRow(file) },
-		{ separator: true as const },
-		{
-			label: 'Delete',
-			danger: true,
-			disabled: file.status !== 'completed' || overwritesSource,
-			onselect: () => deleteOutput(file)
-		}
-	]);
-
 	$effect(() => {
-		if (!ready || !image) return;
+		if (!visible || !ready || !image) return;
 		const targetPath = filepath;
-		const _token = file.token;
-		void _token;
+		const key = `${targetPath}:${file.token}`;
+		if (loadedKey === key) return;
 		const node = image;
 		let alive = true;
-		void getThumb(targetPath).then((thumb) => {
-			if (alive && thumb) set_image(node, thumb);
+		void getThumbPixels(targetPath, () => alive).then((thumb) => {
+			if (!alive || !thumb) return;
+			loadedKey = key;
+			set_image_pixels(node, thumb.width, thumb.height, thumb.pixels, 'rgba');
 		});
 		return () => {
 			alive = false;
@@ -97,7 +85,7 @@
 
 <div
 	class="row"
-	class:open
+	class:open={menuOpen}
 	onauxclick={(e) => {
 		if (e.button === 2) openContextMenu(e);
 	}}
@@ -115,6 +103,7 @@
 				return () => {
 					image = null;
 					ready = false;
+					loadedKey = '';
 				};
 			}}
 		/>
@@ -128,9 +117,12 @@
 			{/if}
 		</div>
 		<div class="sub">
-			<div class="fmt">{fromLabel}</div>
-			<div class="fmt">→</div>
-			<div class="fmt" class:changed={converted}>{toLabel}</div>
+			{#if converted}
+				<div class="fmt">{fromLabel} →</div>
+				<div class="fmt changed">{toLabel}</div>
+			{:else}
+				<div class="fmt">{fromLabel} → {toLabel}</div>
+			{/if}
 			{#if file.status === 'failed'}
 				<div class="fail">{file.error || 'Failed'}</div>
 			{/if}
@@ -159,46 +151,36 @@
 
 	<div class="row-actions">
 		{#if file.status === 'completed'}
-			<Tooltip content="Show in folder" side="top" align="end">
-				{#snippet children(hover, focus)}
-					<PillButton
-						size="sm"
-						shape="circle"
-						variant="ghost"
-						label="Show in folder"
-						onclick={() => showFile(file)}
-						{...hover}
-						{...focus}
-					>
-						<Icon source={APP_ICONS.folder} size={14} />
-					</PillButton>
-				{/snippet}
-			</Tooltip>
+			<div
+				class="act"
+				role="button"
+				aria-label="Show in folder"
+				tabindex="0"
+				{...own_hitbox}
+				onclick={() => showFile(file)}
+				onkeydown={(e) => activates(e) && showFile(file)}
+			>
+				<Icon source={APP_ICONS.folder} size={14} />
+			</div>
 		{/if}
 
-		<FadeMenu
-			{open}
-			{items}
-			position={menuPos}
-			onclose={() => {
-				open = false;
-				menuPos = null;
+		<div
+			class="act"
+			role="button"
+			aria-label="File actions"
+			tabindex="0"
+			{...own_hitbox}
+			{@attach (node: ShadowNode) => {
+				moreWrap = node;
+				return () => {
+					moreWrap = null;
+				};
 			}}
-			align="end"
+			onclick={openContextMenu}
+			onkeydown={(e) => activates(e) && openContextMenu()}
 		>
-			<PillButton
-				size="sm"
-				shape="circle"
-				variant="ghost"
-				label="File actions"
-				onclick={() => {
-					menuPos = null;
-					open = !open;
-				}}
-			>
-				<Icon source={APP_ICONS.more} size={14} />
-			</PillButton>
-		</FadeMenu>
+			<Icon source={APP_ICONS.more} size={14} />
+		</div>
 	</div>
 </div>
 
@@ -208,6 +190,8 @@
 		flex-direction: row;
 		align-items: center;
 		gap: 10px;
+		height: 58px;
+		box-sizing: border-box;
 		margin-bottom: 3px;
 		padding: 8px 10px;
 		border-radius: 9px;
@@ -306,6 +290,30 @@
 		align-items: center;
 		gap: 2px;
 		flex-shrink: 0;
+	}
+	.act {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 28px;
+		height: 28px;
+		border-radius: 999px;
+		color: var(--ui-muted);
+		cursor: pointer;
+		user-select: none;
+	}
+	.act:hover {
+		background-color: var(--ui-raised-hover);
+		color: var(--ui-ink);
+	}
+	.act:active {
+		background-color: var(--ui-border-strong);
+		color: var(--ui-ink);
+	}
+	.act:focus-visible {
+		outline-width: 2px;
+		outline-color: var(--ui-ink);
+		outline-offset: 2px;
 	}
 	.sizes {
 		flex-shrink: 0;

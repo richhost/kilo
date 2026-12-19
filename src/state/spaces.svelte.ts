@@ -339,3 +339,23 @@ export const settle = (
 	if (index < 0 || list[index].token !== token) return;
 	list[index] = { ...list[index], ...patch };
 };
+
+export const settleBatch = (
+	spaceId: string,
+	updates: Array<{ filepath: string; token: number; patch: Partial<Row> }>
+) => {
+	const list = ui.rows[spaceId];
+	if (!list || updates.length === 0) return;
+	const indexByPath = new Map<string, number>();
+	for (let i = 0; i < list.length; i++) {
+		indexByPath.set(list[i].filepath, i);
+	}
+	let next: Row[] | null = null;
+	for (const update of updates) {
+		const index = indexByPath.get(update.filepath);
+		if (index === undefined || list[index].token !== update.token) continue;
+		if (next === null) next = list.slice();
+		next[index] = { ...next[index], ...update.patch };
+	}
+	if (next !== null) ui.rows[spaceId] = next;
+};

@@ -1,18 +1,68 @@
 import { statSync } from 'node:fs';
-import { output, zip } from '../core/compress.ts';
+import { availableParallelism } from 'node:os';
+import { compressToFile } from '../core/compress.ts';
 import { pathKey, targetExtname, uniqueOutputPath, uniquePathWithExt } from '../core/paths.ts';
 import type { Row, Space } from '../core/types.ts';
-import { replaceRows, rowsOf, settle, upsertRows } from './spaces.svelte.ts';
+import { replaceRows, rowsOf, settleBatch, upsertRows } from './spaces.svelte.ts';
 import { invalidateThumb } from './thumbs.ts';
 
 type Job = {
 	space: Space;
 	filepath: string;
+	outputPath: string;
+	targetExtname: string;
 	token: number;
 };
 
+type SettleUpdate = { filepath: string; token: number; patch: Partial<Row> };
+
+const MAX_CONCURRENCY = Math.max(2, Math.min(4, Math.floor(availableParallelism() / 2)));
+const SETTLE_FLUSH_MS = 50;
+
 const pending: Job[] = [];
+const activeTokens = new Map<string, number>();
+const pendingSettles = new Map<string, SettleUpdate[]>();
+let settleTimer: ReturnType<typeof setTimeout> | null = null;
 let running = 0;
+
+const jobKey = (spaceId: string, filepath: string) => `${spaceId}\0${filepath}`;
+
+const flushSettles = () => {
+	if (settleTimer !== null) {
+		clearTimeout(settleTimer);
+		settleTimer = null;
+	}
+	if (pendingSettles.size === 0) return;
+	const snapshot = Array.from(pendingSettles.entries());
+	pendingSettles.clear();
+	for (const [spaceId, updates] of snapshot) {
+		settleBatch(spaceId, updates);
+	}
+};
+
+const queueSettle = (spaceId: string, update: SettleUpdate) => {
+	let list = pendingSettles.get(spaceId);
+	if (!list) {
+		list = [];
+		pendingSettles.set(spaceId, list);
+	}
+	list.push(update);
+	if (settleTimer === null) {
+		settleTimer = setTimeout(flushSettles, SETTLE_FLUSH_MS);
+	}
+};
+
+const dropPendingSettles = (spaceId: string, filepath?: string) => {
+	if (filepath === undefined) {
+		pendingSettles.delete(spaceId);
+		return;
+	}
+	const list = pendingSettles.get(spaceId);
+	if (!list) return;
+	const next = list.filter((item) => item.filepath !== filepath);
+	if (next.length === 0) pendingSettles.delete(spaceId);
+	else pendingSettles.set(spaceId, next);
+};
 
 const makeRow = (
 	space: Space,
@@ -38,15 +88,14 @@ const makeRow = (
 };
 
 const isCurrentJob = (job: Job): boolean => {
-	return rowsOf(job.space.id).some(
-		(item) => item.filepath === job.filepath && item.token === job.token
-	);
+	return activeTokens.get(jobKey(job.space.id, job.filepath)) === job.token;
 };
 
 const pump = () => {
-	while (running < 5 && pending.length > 0) {
+	while (running < MAX_CONCURRENCY && pending.length > 0) {
 		const job = pending.shift();
 		if (!job) return;
+		if (!isCurrentJob(job)) continue;
 		running++;
 		run(job).finally(() => {
 			running--;
@@ -56,41 +105,47 @@ const pump = () => {
 };
 
 const run = async (job: Job) => {
-	const row = rowsOf(job.space.id).find((item) => item.filepath === job.filepath);
-	if (!row || row.token !== job.token) return;
+	if (!isCurrentJob(job)) return;
 	try {
 		const task = {
 			...job.space,
 			filepath: job.filepath,
-			outputPath: row.outputPath,
-			targetExtname: row.targetExtname
+			outputPath: job.outputPath,
+			targetExtname: job.targetExtname
 		};
-		const { buffer, format } = await zip(task);
-		if (!isCurrentJob(job)) return;
-
-		const actualFormat = String(format);
-		let finalOutputPath = task.outputPath;
-		if (actualFormat !== task.targetExtname) {
-			const reserved = new Set(
-				rowsOf(job.space.id)
-					.filter((item) => item.filepath !== job.filepath)
-					.map((item) => pathKey(item.outputPath))
-			);
-			finalOutputPath = uniquePathWithExt(task.outputPath, actualFormat, reserved);
-		}
-
-		const written = await output(buffer, { outputPath: finalOutputPath });
-		settle(job.space.id, job.filepath, job.token, {
-			status: 'completed',
-			outputPath: written.filepath,
-			targetExtname: actualFormat,
-			outSize: written.size,
-			error: ''
+		const written = await compressToFile(task, {
+			shouldCommit: () => isCurrentJob(job),
+			resolveOutputPath: (format) => {
+				const actualFormat = String(format);
+				if (actualFormat === task.targetExtname) return task.outputPath;
+				const reserved = new Set(
+					rowsOf(job.space.id)
+						.filter((item) => item.filepath !== job.filepath)
+						.map((item) => pathKey(item.outputPath))
+				);
+				return uniquePathWithExt(task.outputPath, actualFormat, reserved);
+			}
+		});
+		if (!written || !isCurrentJob(job)) return;
+		queueSettle(job.space.id, {
+			filepath: job.filepath,
+			token: job.token,
+			patch: {
+				status: 'completed',
+				outputPath: written.filepath,
+				targetExtname: String(written.format),
+				outSize: written.size,
+				error: ''
+			}
 		});
 	} catch (error) {
 		if (!isCurrentJob(job)) return;
 		const message = error instanceof Error && error.message ? error.message : 'Compression failed';
-		settle(job.space.id, job.filepath, job.token, { status: 'failed', error: message });
+		queueSettle(job.space.id, {
+			filepath: job.filepath,
+			token: job.token,
+			patch: { status: 'failed', error: message }
+		});
 	}
 };
 
@@ -110,7 +165,14 @@ const snapshotOf = (space: Space): Space => ({
 export const enqueueRows = (rows: Row[], space: Space) => {
 	const snapshot = snapshotOf(space);
 	for (const row of rows) {
-		pending.push({ space: snapshot, filepath: row.filepath, token: row.token });
+		activeTokens.set(jobKey(snapshot.id, row.filepath), row.token);
+		pending.push({
+			space: snapshot,
+			filepath: row.filepath,
+			outputPath: row.outputPath,
+			targetExtname: row.targetExtname,
+			token: row.token
+		});
 	}
 	pump();
 };
@@ -144,6 +206,7 @@ export const recompress = (space: Space) => {
 	for (let i = pending.length - 1; i >= 0; i--) {
 		if (pending[i].space.id === space.id) pending.splice(i, 1);
 	}
+	dropPendingSettles(space.id);
 	const reserved = new Set<string>();
 	const next = rowsOf(space.id).map((row) => {
 		invalidateThumb(row.filepath);
@@ -167,6 +230,7 @@ export const retryFile = (space: Space, filepath: string): boolean => {
 	for (let i = pending.length - 1; i >= 0; i--) {
 		if (pending[i].space.id === space.id && pending[i].filepath === filepath) pending.splice(i, 1);
 	}
+	dropPendingSettles(space.id, filepath);
 
 	const target = current[index];
 	invalidateThumb(target.filepath);
@@ -192,6 +256,11 @@ export const clearSpace = (spaceId: string) => {
 	for (let i = pending.length - 1; i >= 0; i--) {
 		if (pending[i].space.id === spaceId) pending.splice(i, 1);
 	}
+	dropPendingSettles(spaceId);
+	const prefix = `${spaceId}\0`;
+	for (const key of activeTokens.keys()) {
+		if (key.startsWith(prefix)) activeTokens.delete(key);
+	}
 	replaceRows(spaceId, []);
 };
 
@@ -199,6 +268,8 @@ export const removeFile = (spaceId: string, filepath: string) => {
 	for (let i = pending.length - 1; i >= 0; i--) {
 		if (pending[i].space.id === spaceId && pending[i].filepath === filepath) pending.splice(i, 1);
 	}
+	dropPendingSettles(spaceId, filepath);
+	activeTokens.delete(jobKey(spaceId, filepath));
 	replaceRows(
 		spaceId,
 		rowsOf(spaceId).filter((row) => row.filepath !== filepath)

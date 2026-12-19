@@ -80,14 +80,13 @@
 			>
 				{#each shown as item (item.id)}
 					<div
-						class="toast {item.tone}"
+						class="toast"
 						class:leaving={item.leaving}
 						role="status"
 						motion={toastMotion(item.leaving, fromTop)}
 						onmotioncomplete={() => rest(item.id)}
 						{...test_id(testid ? `${testid}-${item.id}` : null)}
 					>
-						<div class="bar {item.tone}"></div>
 						<div class="text">
 							<div class="title">{item.title}</div>
 							{#if item.description}<div class="description">{item.description}</div>{/if}
@@ -162,7 +161,7 @@
 		gap: 10px;
 		min-width: 260px;
 		max-width: 420px;
-		padding: 10px 10px 10px 0;
+		padding: 10px 10px 10px 14px;
 		border-radius: 10px;
 		border-width: 1px;
 		border-style: solid;
@@ -175,24 +174,6 @@
 	}
 	.toast.leaving {
 		pointer-events: none;
-	}
-	.bar {
-		width: 4px;
-		align-self: stretch;
-		flex-shrink: 0;
-		background-color: var(--ui-border-strong);
-	}
-	.bar.accent {
-		background-color: var(--ui-accent);
-	}
-	.bar.success {
-		background-color: var(--ui-success);
-	}
-	.bar.warning {
-		background-color: var(--ui-warning);
-	}
-	.bar.danger {
-		background-color: var(--ui-danger);
 	}
 	.text {
 		display: flex;

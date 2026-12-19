@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Kilo is a `gpuix-svelte` desktop app (Svelte 5 components rendered into a native GPUI window, powered by `sharp` for local batch image compression). It requires Bun >= 1.4 (Node.js is not supported).
+Kilo is a `gpuix-svelte` desktop app (Svelte 5 components rendered into a native GPUI window, powered by `sharp` for local batch image compression). It requires Bun >= 1.5 (Node.js is not supported).
 
 ## Documentation
 

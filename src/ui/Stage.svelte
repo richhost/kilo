@@ -1,22 +1,77 @@
 <script lang="ts">
 	import { set_image, type ShadowNode } from 'gpuix-svelte';
-	import Scroller from 'gpuix-svelte/components/Scroller.svelte';
 	import { Icon, Tooltip } from 'gpuix-svelte-ui';
-	import { bytes, savedPercent } from '../core/paths.ts';
-	import { clearCurrent, compressAgain, ingest, openFiles, openFolder } from '../state/actions.ts';
+	import { bytes, isSamePath, savedPercent } from '../core/paths.ts';
+	import type { Row } from '../core/types.ts';
+	import { hasClipboardSupport } from '../platform/desktop.ts';
+	import {
+		clearCurrent,
+		compressAgain,
+		copyFile,
+		deleteOutput,
+		ingest,
+		openFiles,
+		openFolder,
+		removeRow,
+		retryRow,
+		showFile
+	} from '../state/actions.ts';
 	import { currentSpace, rowsOf, ui } from '../state/spaces.svelte.ts';
+	import FadeMenu from './FadeMenu.svelte';
 	import FileRow from './FileRow.svelte';
 	import PillButton from './PillButton.svelte';
+	import VirtualList from './VirtualList.svelte';
 	import { APP_ICONS, emptyIllustrationSvg } from './icons.ts';
 
 	const space = $derived(currentSpace());
 	const rows = $derived(space ? rowsOf(space.id) : []);
-	const done = $derived(rows.filter((row) => row.status === 'completed'));
-	const working = $derived(rows.filter((row) => row.status === 'processing').length);
-	const failed = $derived(rows.filter((row) => row.status === 'failed').length);
-	const before = $derived(done.reduce((sum, row) => sum + row.fileSize, 0));
-	const after = $derived(done.reduce((sum, row) => sum + row.outSize, 0));
-	const saved = $derived(done.length > 0 ? savedPercent(before, after) : 0);
+	const stats = $derived.by(() => {
+		let doneCount = 0;
+		let working = 0;
+		let failed = 0;
+		let before = 0;
+		let after = 0;
+		for (const row of rows) {
+			if (row.status === 'completed') {
+				doneCount++;
+				before += row.fileSize;
+				after += row.outSize;
+			} else if (row.status === 'processing') {
+				working++;
+			} else if (row.status === 'failed') {
+				failed++;
+			}
+		}
+		return {
+			doneCount,
+			working,
+			failed,
+			before,
+			after,
+			saved: doneCount > 0 ? savedPercent(before, after) : 0
+		};
+	});
+
+	const ROW_HEIGHT = 61;
+	const THUMB_OVERSCAN = 6;
+	const INITIAL_THUMB_END = 24;
+
+	let loadStart = $state(0);
+	let loadEnd = $state(INITIAL_THUMB_END);
+
+	const handleVisibleRange = (start: number, end: number) => {
+		const nextStart = Math.max(0, start - THUMB_OVERSCAN);
+		const nextEnd = end + THUMB_OVERSCAN;
+		if (nextStart !== loadStart) loadStart = nextStart;
+		if (nextEnd !== loadEnd) loadEnd = nextEnd;
+	};
+
+	$effect(() => {
+		if (rows.length === 0) {
+			loadStart = 0;
+			loadEnd = INITIAL_THUMB_END;
+		}
+	});
 
 	const mod = process.platform === 'darwin' ? '⌘' : 'Ctrl+';
 	const shortcutHint = `${mod}O`;
@@ -26,6 +81,61 @@
 
 	let spotReady = $state(false);
 	let spotNode: ShadowNode | null = null;
+	let menuOpen = $state(false);
+	let menuPos = $state<{ x: number; y: number } | null>(null);
+	let menuTarget = $state<Row | null>(null);
+	const canCopy = hasClipboardSupport();
+
+	const activeMenuFile = $derived(
+		menuTarget
+			? (rows.find(
+					(row) => row.spaceId === menuTarget?.spaceId && row.filepath === menuTarget?.filepath
+				) ?? menuTarget)
+			: null
+	);
+
+	const openRowMenu = (file: Row, pos: { x: number; y: number } | null) => {
+		if (!pos) return;
+		menuTarget = file;
+		menuPos = pos;
+		menuOpen = true;
+	};
+
+	const closeRowMenu = () => {
+		menuOpen = false;
+		menuPos = null;
+	};
+
+	const menuItems = $derived.by(() => {
+		const target = activeMenuFile;
+		if (!target) return [];
+		const overwritesSource = isSamePath(target.filepath, target.outputPath);
+		return [
+			{
+				label: 'Show in folder',
+				disabled: target.status !== 'completed',
+				onselect: () => showFile(target)
+			},
+			{
+				label: 'Copy',
+				disabled: target.status !== 'completed' || !canCopy,
+				onselect: () => copyFile(target)
+			},
+			{
+				label: 'Retry',
+				disabled: target.status === 'processing',
+				onselect: () => retryRow(target)
+			},
+			{ label: 'Remove', onselect: () => removeRow(target) },
+			{ separator: true as const },
+			{
+				label: 'Delete',
+				danger: true,
+				disabled: target.status !== 'completed' || overwritesSource,
+				onselect: () => deleteOutput(target)
+			}
+		];
+	});
 
 	$effect(() => {
 		if (!spotReady || !spotNode) return;
@@ -77,15 +187,17 @@
 		<div class="stats">
 			{#if rows.length > 0}
 				<div class="stat">{rows.length} {rows.length === 1 ? 'file' : 'files'}</div>
-				{#if working > 0}
-					<div class="stat muted">{working} working</div>
+				{#if stats.working > 0}
+					<div class="stat muted">{stats.working} working</div>
 				{/if}
-				{#if failed > 0}
-					<div class="stat failed">{failed} failed</div>
+				{#if stats.failed > 0}
+					<div class="stat failed">{stats.failed} failed</div>
 				{/if}
-				{#if done.length > 0}
-					<div class="stat muted">· {bytes(before)} → {bytes(after)}</div>
-					<div class="delta" class:saved={saved > 0} class:grew={saved < 0}>{savedText(saved)}</div>
+				{#if stats.doneCount > 0}
+					<div class="stat muted">· {bytes(stats.before)} → {bytes(stats.after)}</div>
+					<div class="delta" class:saved={stats.saved > 0} class:grew={stats.saved < 0}>
+						{savedText(stats.saved)}
+					</div>
 				{/if}
 			{/if}
 		</div>
@@ -150,12 +262,31 @@
 			</div>
 		</div>
 	{:else}
-		<Scroller virtual estimate={58} pad="8px 14px">
-			{#each rows as file (`${file.spaceId}:${file.filepath}`)}
-				<FileRow {file} />
-			{/each}
-		</Scroller>
+		<VirtualList
+			items={rows}
+			rowHeight={ROW_HEIGHT}
+			keyOf={(file) => `${file.spaceId}:${file.filepath}`}
+			pad="8px 16px 8px 14px"
+			padY={8}
+			resetKey={space?.id ?? ''}
+			onrange={handleVisibleRange}
+		>
+			{#snippet row(file, index)}
+				<FileRow
+					{file}
+					visible={index >= loadStart && index < loadEnd}
+					menuOpen={menuOpen &&
+						activeMenuFile?.spaceId === file.spaceId &&
+						activeMenuFile?.filepath === file.filepath}
+					onopenmenu={openRowMenu}
+				/>
+			{/snippet}
+		</VirtualList>
 	{/if}
+
+	<FadeMenu open={menuOpen} items={menuItems} position={menuPos} onclose={closeRowMenu} align="end">
+		<div class="menu-anchor"></div>
+	</FadeMenu>
 </div>
 
 <style>
@@ -176,7 +307,7 @@
 		gap: 8px;
 		height: 48px;
 		flex-shrink: 0;
-		padding: 0 14px;
+		padding: 0 12px;
 		border-bottom-width: 1px;
 		border-bottom-style: solid;
 		border-bottom-color: var(--ui-border);
@@ -193,7 +324,7 @@
 		display: flex;
 		flex-direction: row;
 		align-items: center;
-		justify-content: end;
+		justify-content: center;
 		gap: 6px;
 		flex-grow: 1;
 		min-width: 0;
@@ -280,5 +411,9 @@
 		display: flex;
 		flex-direction: row;
 		align-items: center;
+	}
+	.menu-anchor {
+		width: 0;
+		height: 0;
 	}
 </style>

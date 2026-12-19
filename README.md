@@ -46,7 +46,7 @@ Download prebuilt binaries for Windows (`x64` / `arm64`), macOS (`Apple Silicon`
 
 ## Development
 
-Requires [Bun](https://bun.sh) (`>= 1.4.0`). Node.js is not supported.
+Requires [Bun](https://bun.sh) (`>= 1.5.0`). Node.js is not supported.
 
 ```bash
 bun install
