@@ -33,7 +33,7 @@ const spawnDetached = (cmd: string[], windowsHide?: boolean): void => {
 
 export const revealPath = (filepath: string) => {
 	if (process.platform === 'win32') {
-		spawnDetached(['explorer.exe', `/select,${filepath}`], false);
+		spawnDetached(['explorer.exe', '/select,', path.resolve(filepath)], false);
 		return;
 	}
 	if (process.platform === 'darwin') {
@@ -91,8 +91,19 @@ export const trashPath = async (filepath: string) => {
 		return;
 	}
 	if (process.platform === 'darwin') {
-		const script = `tell application "Finder" to delete POSIX file ${JSON.stringify(filepath)}`;
-		await runExecFile('osascript', ['-e', script]);
+		const script = [
+			"ObjC.import('Foundation');",
+			'const target = ObjC.unwrap($.NSProcessInfo.processInfo.environment.objectForKey("KILO_TRASH_PATH"));',
+			'const url = $.NSURL.fileURLWithPath(target);',
+			'const err = Ref();',
+			'if (!$.NSFileManager.defaultManager.trashItemAtURLResultingItemURLError(url, null, err)) {',
+			'  const msg = err[0] ? ObjC.unwrap(err[0].localizedDescription) : "Failed to move file to Trash.";',
+			'  throw new Error(msg);',
+			'}'
+		].join('\n');
+		await runExecFile('osascript', ['-l', 'JavaScript', '-e', script], {
+			KILO_TRASH_PATH: path.resolve(filepath)
+		});
 		return;
 	}
 	try {

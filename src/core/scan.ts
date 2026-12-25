@@ -44,7 +44,12 @@ const scanInto = (dir: string, results: ScannedFile[], visited: Set<string>): vo
 	if (visited.has(real)) return;
 	visited.add(real);
 
-	const list = fs.readdirSync(resolved);
+	let list: string[];
+	try {
+		list = fs.readdirSync(resolved);
+	} catch {
+		return;
+	}
 	for (const file of list) {
 		const filePath = path.join(resolved, file);
 		let childStat: fs.Stats;

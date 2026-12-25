@@ -8,6 +8,8 @@ import {
 	check,
 	click_test_id,
 	clock_fast_forward,
+	drop_files,
+	find_test_id,
 	finish,
 	mount_headless,
 	settle,
@@ -46,11 +48,13 @@ const {
 	upsertRows
 } = await import('./src/state/spaces.svelte.ts');
 const { addFiles, clearSpace, retryFile } = await import('./src/state/queue.svelte.ts');
-const { clearThumbCache, getThumb, invalidateThumb } = await import('./src/state/thumbs.ts');
+const { clearThumbCache, getThumb, getThumbPixels, invalidateThumb } = await import(
+	'./src/state/thumbs.ts'
+);
 const { default: App } = await import('./App.svelte');
 
-const CORE_CHECKS = 35;
-const UI_CHECKS = 11;
+const CORE_CHECKS = 38;
+const UI_CHECKS = 12;
 
 try {
 	check('runtime is Bun', Boolean(process.versions.bun), true);
@@ -248,6 +252,25 @@ try {
 	const thumb3 = await getThumb(samplePath);
 	check('invalidateThumb evicts cached thumbnail', Boolean(thumb3 && thumb3 !== thumb1), true);
 
+	// 7a. Production RGBA pixel thumbnail API: cache hit, skip when dead, and invalidation.
+	const px1 = await getThumbPixels(samplePath);
+	const px2 = await getThumbPixels(samplePath);
+	const pxSkipped = await getThumbPixels(path.join(workDir, 'uncached-skip.png'), () => false);
+	invalidateThumb(samplePath);
+	const px3 = await getThumbPixels(samplePath);
+	check(
+		'getThumbPixels caches RGBA buffers, skips dead requests, and invalidates',
+		Boolean(
+			px1 &&
+				px1.pixels.byteLength === px1.width * px1.height * 4 &&
+				px1 === px2 &&
+				pxSkipped === null &&
+				px3 &&
+				px3 !== px1
+		),
+		true
+	);
+
 	// 7b. EXIF keep/strip and Sharp GIF frame count check.
 	const exifJpgPath = path.join(workDir, 'exif-source.jpg');
 	const exifJpg = await sharp({
@@ -305,6 +328,60 @@ try {
 	check(
 		'getGifFrameCount distinguishes single-frame and animated GIFs',
 		(await getGifFrameCount(gif1Path)) === 1 && (await getGifFrameCount(gif2Path)) === 2,
+		true
+	);
+
+	// 7c. Animated GIF -> JPG keeps single frame instead of vertical sprite sheet.
+	const gifToJpg = await zip({
+		filepath: gif2Path,
+		outputPath: path.join(workDir, 'animated-out.jpg'),
+		targetExtname: 'jpg',
+		level: 3,
+		keepExif: false
+	});
+	const gifToJpgMeta = await sharp(gifToJpg.buffer).metadata();
+	check(
+		'zip flattens animated GIF to a single frame when converting to JPG',
+		gifToJpgMeta.width === 8 && gifToJpgMeta.height === 8,
+		true
+	);
+
+	// 7d. EXIF Orientation=6 with keepExif rotates before resize (fit inside, no enlargement).
+	const orientedJpgPath = path.join(workDir, 'oriented.jpg');
+	const orientedJpg = await sharp({
+		create: { width: 100, height: 50, channels: 3, background: { r: 200, g: 100, b: 50 } }
+	})
+		.jpeg()
+		.withMetadata({ orientation: 6, exif: { IFD0: { Make: 'KiloTest' } } })
+		.toBuffer();
+	await Bun.write(orientedJpgPath, orientedJpg);
+	const orientedResized = await zip({
+		filepath: orientedJpgPath,
+		outputPath: path.join(workDir, 'oriented-resized.jpg'),
+		targetExtname: 'jpg',
+		level: 3,
+		width: 40,
+		keepExif: true
+	});
+	const orientedMeta = await sharp(orientedResized.buffer).metadata();
+	const nonEnlarged = await zip({
+		filepath: exifJpgPath,
+		outputPath: path.join(workDir, 'no-enlarge.jpg'),
+		targetExtname: 'jpg',
+		level: 3,
+		width: 200,
+		height: 200,
+		keepExif: false
+	});
+	const nonEnlargedMeta = await sharp(nonEnlarged.buffer).metadata();
+	check(
+		'zip normalizes EXIF orientation before resize, preserves EXIF, and does not enlarge',
+		orientedMeta.width === 40 &&
+			orientedMeta.height === 80 &&
+			orientedMeta.orientation === 1 &&
+			Boolean(orientedMeta.exif) &&
+			nonEnlargedMeta.width === 16 &&
+			nonEnlargedMeta.height === 16,
 		true
 	);
 
@@ -555,6 +632,20 @@ try {
 			check(
 				'FileRow renders inside virtual Scroller',
 				rowTexts.includes('sample.png') && rowTexts.includes('in'),
+				true
+			);
+			clearSpace(activeSpaceId);
+			settle();
+
+			const stageNode = find_test_id('stage');
+			if (!stageNode) throw new Error('Expected stage testid');
+			drop_files(stageNode.id, [inputDir]);
+			settle();
+			await wait(30);
+			settle();
+			check(
+				'dropping folder onto empty Stage ingests images',
+				rowsOf(activeSpaceId).some((row) => row.filepath === path.resolve(samplePath)),
 				true
 			);
 			clearSpace(activeSpaceId);

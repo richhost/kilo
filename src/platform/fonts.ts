@@ -3,8 +3,6 @@ import path from 'node:path';
 import { get_native, register_font } from 'gpuix-svelte';
 import { ensureEmbeddedNatives } from './native-runtime.ts';
 
-export const APP_FONT_FAMILY = 'Allo';
-
 const FONT_FILES = [
 	'Allo-Regular.otf',
 	'Allo-Medium.otf',

@@ -69,6 +69,14 @@
 		onrange?.(start, end);
 	}
 
+	function canScroll(): boolean {
+		const id = listNode?.nativeId;
+		if (id == null) return false;
+		const top = read_native((n) => n.getListScrollTop(id));
+		if (!top || !top[2]) return false;
+		return items.length * rowHeight + padY * 2 > top[2] + 0.5;
+	}
+
 	function grabStrip(e: GpuixEvent) {
 		if (e.button !== 0 || e.y === undefined || listNode?.nativeId == null) return;
 		const id = listNode.nativeId;
@@ -164,8 +172,12 @@
 		onmousedown={grabStrip}
 		onmousemove={dragStrip}
 		onmouseup={releaseStrip}
-		onmouseenter={() => (stripHovered = true)}
-		onmouseleave={() => (stripHovered = false)}
+		onmouseenter={() => {
+			if (canScroll()) stripHovered = true;
+		}}
+		onmouseleave={() => {
+			if (stripHovered) stripHovered = false;
+		}}
 	></div>
 </div>
 

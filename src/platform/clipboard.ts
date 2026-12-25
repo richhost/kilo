@@ -210,8 +210,12 @@ export const copyFilePaths = async (filepaths: string[]): Promise<void> => {
 	if (process.platform === 'win32') {
 		const nativeClipboard = await ensureWin32Clipboard();
 		if (nativeClipboard) {
-			await nativeClipboard.writeFilePaths(resolved);
-			return;
+			try {
+				await nativeClipboard.writeFilePaths(resolved);
+				return;
+			} catch {
+				// Fall back to PowerShell STA clipboard if native Win32 open/write fails transiently.
+			}
 		}
 		await copyWindowsFallback(resolved);
 		return;

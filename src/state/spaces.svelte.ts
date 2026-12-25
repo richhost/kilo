@@ -327,19 +327,6 @@ export const replaceRows = (spaceId: string, rows: Row[]) => {
 	ui.rows[spaceId] = rows;
 };
 
-export const settle = (
-	spaceId: string,
-	filepath: string,
-	token: number,
-	patch: Partial<Row>
-) => {
-	const list = ui.rows[spaceId];
-	if (!list) return;
-	const index = list.findIndex((row) => row.filepath === filepath);
-	if (index < 0 || list[index].token !== token) return;
-	list[index] = { ...list[index], ...patch };
-};
-
 export const settleBatch = (
 	spaceId: string,
 	updates: Array<{ filepath: string; token: number; patch: Partial<Row> }>

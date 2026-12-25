@@ -26,7 +26,7 @@ bun build.ts --archive  # builds single-file executable, release zip archive, an
 - `src/core/` — pure Sharp domain engine (`types.ts`, `scan.ts`, `paths.ts`, `compress.ts`). Must have **zero** Svelte or GPUI imports.
 - `src/platform/` — OS and runtime adapters (`native-runtime.ts`, `desktop.ts`, `clipboard.ts`, `titlebar.ts`, `fonts.ts`).
 - `src/state/` — Svelte 5 runes state modules (`spaces.svelte.ts`, `queue.svelte.ts`, `thumbs.ts`, `actions.ts`).
-- `src/ui/` — theme tokens (`theme.ts`), inline SVG icon strings (`icons.ts`), motion helpers (`motion.ts`), and GPUI-native `.svelte` components (`Sidebar.svelte`, `Panel.svelte`, `Stage.svelte`, `FileRow.svelte`, `AboutDialog.svelte`, `FadeDialog.svelte`, `FadeMenu.svelte`, `PillButton.svelte`, `ScrollArea.svelte`, `SegmentedTabs.svelte`, `SelectField.svelte`, `Toaster.svelte`).
+- `src/ui/` — theme tokens (`theme.ts`), inline SVG icon strings (`icons.ts`), motion helpers (`motion.ts`), and GPUI-native `.svelte` components (`Sidebar.svelte`, `Panel.svelte`, `Stage.svelte`, `FileRow.svelte`, `AboutDialog.svelte`, `FadeDialog.svelte`, `FadeMenu.svelte`, `PillButton.svelte`, `ScrollArea.svelte`, `SegmentedTabs.svelte`, `SelectField.svelte`, `Toaster.svelte`, `VirtualList.svelte`).
 - `assets/icon.png` — application icon packaged by `build.ts`.
 
 ## TypeScript & Svelte Rules

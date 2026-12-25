@@ -20,9 +20,6 @@ export const APP_ICONS = {
 	trash: svg(
 		'<path d="M3 4.5h10M6 4.5V3h4v1.5M4.5 4.5l.7 8.5a1 1 0 0 0 1 .9h3.6a1 1 0 0 0 1-.9l.7-8.5"/>'
 	),
-	upload: svg(
-		'<path d="M8 10.5V3M5 5.5L8 2.5l3 3M2.5 10.5v2a1.5 1.5 0 0 0 1.5 1.5h8a1.5 1.5 0 0 0 1.5-1.5v-2"/>'
-	),
 	refresh: svg('<path d="M13.5 7.5a5.5 5.5 0 1 0-1.4 3.7"/><path d="M13.5 3.5v4h-4"/>'),
 	more: svg('<path d="M3.5 8h.01M8 8h.01M12.5 8h.01"/>', 2.2),
 	arrowRight: svg('<path d="M3.5 8h9M9 4.5L12.5 8 9 11.5"/>')

@@ -21,11 +21,35 @@ const SETTLE_FLUSH_MS = 50;
 
 const pending: Job[] = [];
 const activeTokens = new Map<string, number>();
+const reservedOutputs = new Map<string, Map<string, string>>();
 const pendingSettles = new Map<string, SettleUpdate[]>();
 let settleTimer: ReturnType<typeof setTimeout> | null = null;
 let running = 0;
 
 const jobKey = (spaceId: string, filepath: string) => `${spaceId}\0${filepath}`;
+
+const setReservedOutput = (spaceId: string, filepath: string, outputPath: string) => {
+	let map = reservedOutputs.get(spaceId);
+	if (!map) {
+		map = new Map<string, string>();
+		reservedOutputs.set(spaceId, map);
+	}
+	map.set(filepath, outputPath);
+};
+
+const reservedSetFor = (spaceId: string, excludeFilepath?: string): Set<string> => {
+	const reserved = new Set<string>();
+	for (const row of rowsOf(spaceId)) {
+		if (row.filepath !== excludeFilepath) reserved.add(pathKey(row.outputPath));
+	}
+	const tracked = reservedOutputs.get(spaceId);
+	if (tracked) {
+		for (const [filepath, outputPath] of tracked) {
+			if (filepath !== excludeFilepath) reserved.add(pathKey(outputPath));
+		}
+	}
+	return reserved;
+};
 
 const flushSettles = () => {
 	if (settleTimer !== null) {
@@ -55,13 +79,17 @@ const queueSettle = (spaceId: string, update: SettleUpdate) => {
 const dropPendingSettles = (spaceId: string, filepath?: string) => {
 	if (filepath === undefined) {
 		pendingSettles.delete(spaceId);
-		return;
+	} else {
+		const list = pendingSettles.get(spaceId);
+		if (!list) return;
+		const next = list.filter((item) => item.filepath !== filepath);
+		if (next.length === 0) pendingSettles.delete(spaceId);
+		else pendingSettles.set(spaceId, next);
 	}
-	const list = pendingSettles.get(spaceId);
-	if (!list) return;
-	const next = list.filter((item) => item.filepath !== filepath);
-	if (next.length === 0) pendingSettles.delete(spaceId);
-	else pendingSettles.set(spaceId, next);
+	if (pendingSettles.size === 0 && settleTimer !== null) {
+		clearTimeout(settleTimer);
+		settleTimer = null;
+	}
 };
 
 const makeRow = (
@@ -118,12 +146,10 @@ const run = async (job: Job) => {
 			resolveOutputPath: (format) => {
 				const actualFormat = String(format);
 				if (actualFormat === task.targetExtname) return task.outputPath;
-				const reserved = new Set(
-					rowsOf(job.space.id)
-						.filter((item) => item.filepath !== job.filepath)
-						.map((item) => pathKey(item.outputPath))
-				);
-				return uniquePathWithExt(task.outputPath, actualFormat, reserved);
+				const reserved = reservedSetFor(job.space.id, job.filepath);
+				const resolved = uniquePathWithExt(task.outputPath, actualFormat, reserved);
+				setReservedOutput(job.space.id, job.filepath, resolved);
+				return resolved;
 			}
 		});
 		if (!written || !isCurrentJob(job)) return;
@@ -180,7 +206,7 @@ export const enqueueRows = (rows: Row[], space: Space) => {
 export const addFiles = (space: Space, files: { path: string; size: number }[]) => {
 	const existing = rowsOf(space.id);
 	const known = new Set(existing.map((row) => pathKey(row.filepath)));
-	const reserved = new Set(existing.map((row) => pathKey(row.outputPath)));
+	const reserved = reservedSetFor(space.id);
 	const fresh = files.filter((file) => {
 		const key = pathKey(file.path);
 		if (known.has(key)) return false;
@@ -189,6 +215,9 @@ export const addFiles = (space: Space, files: { path: string; size: number }[]) 
 	});
 	const rows = fresh.map((file) => makeRow(space, file.path, file.size, 1, reserved));
 	if (rows.length === 0) return 0;
+	for (const row of rows) {
+		setReservedOutput(space.id, row.filepath, row.outputPath);
+	}
 	upsertRows(space.id, rows);
 	enqueueRows(rows, space);
 	return rows.length;
@@ -219,6 +248,7 @@ export const recompress = (space: Space) => {
 		);
 	});
 	replaceRows(space.id, next);
+	reservedOutputs.set(space.id, new Map(next.map((row) => [row.filepath, row.outputPath])));
 	enqueueRows(next, space);
 };
 
@@ -234,9 +264,7 @@ export const retryFile = (space: Space, filepath: string): boolean => {
 
 	const target = current[index];
 	invalidateThumb(target.filepath);
-	const reserved = new Set(
-		current.filter((row) => row.filepath !== filepath).map((row) => pathKey(row.outputPath))
-	);
+	const reserved = reservedSetFor(space.id, filepath);
 	const updated = makeRow(
 		space,
 		target.filepath,
@@ -244,6 +272,7 @@ export const retryFile = (space: Space, filepath: string): boolean => {
 		target.token + 1,
 		reserved
 	);
+	setReservedOutput(space.id, updated.filepath, updated.outputPath);
 
 	const next = current.slice();
 	next[index] = updated;
@@ -261,6 +290,7 @@ export const clearSpace = (spaceId: string) => {
 	for (const key of activeTokens.keys()) {
 		if (key.startsWith(prefix)) activeTokens.delete(key);
 	}
+	reservedOutputs.delete(spaceId);
 	replaceRows(spaceId, []);
 };
 
@@ -270,6 +300,7 @@ export const removeFile = (spaceId: string, filepath: string) => {
 	}
 	dropPendingSettles(spaceId, filepath);
 	activeTokens.delete(jobKey(spaceId, filepath));
+	reservedOutputs.get(spaceId)?.delete(filepath);
 	replaceRows(
 		spaceId,
 		rowsOf(spaceId).filter((row) => row.filepath !== filepath)

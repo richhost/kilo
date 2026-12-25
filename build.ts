@@ -123,6 +123,10 @@ const aot = Bun.argv.includes('--aot');
 const trim = Bun.argv.includes('--trim');
 const archive = Bun.argv.includes('--archive');
 
+if (trim && !aot) {
+	throw new Error('`--trim` requires `--aot` with Bun 1.5 + gpuix-svelte. Run `bun build.ts --aot --trim`.');
+}
+
 // Under Bun 1.5 `--aot`, constant `require()` paths bypass `Module.prototype.require` and Bun
 // auto-embeds `sharp`'s `.node` addon and sibling libraries. Re-importing the same `.node` file
 // `with { type: 'file' }` collides with AOT module resolution and crashes at startup.

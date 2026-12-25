@@ -217,6 +217,7 @@
 		border-color: var(--ui-border);
 		flex-shrink: 0;
 		overflow: hidden;
+		pointer-events: none;
 		background-color: var(--ui-raised);
 	}
 	.thumb {
@@ -331,6 +332,7 @@
 		font-size: 11px;
 		font-weight: 600;
 		white-space: nowrap;
+		pointer-events: none;
 		background-color: var(--ui-raised);
 		color: var(--ui-muted);
 	}

@@ -26,6 +26,18 @@
 		travel: number;
 	} | null>(null);
 
+	function verticalPadding(padText: string): number {
+		const parts = padText
+			.trim()
+			.split(/\s+/)
+			.filter(Boolean)
+			.map((token) => Number.parseFloat(token));
+		if (parts.length === 0 || parts.some((n) => !Number.isFinite(n))) return 0;
+		if (parts.length === 1) return parts[0] * 2;
+		if (parts.length === 2) return parts[0] * 2;
+		return parts[0] + parts[2];
+	}
+
 	function measureColumn(col: ShadowNode): {
 		viewport: number;
 		total: number;
@@ -55,6 +67,7 @@
 			};
 			visit(col.first);
 			if (count > 1) contentH += (count - 1) * gap;
+			contentH += verticalPadding(pad);
 
 			return {
 				viewport: colBox.height,
@@ -139,8 +152,13 @@
 	onmousedown={grabStrip}
 	onmousemove={dragStrip}
 	onmouseup={releaseStrip}
-	onmouseenter={() => (stripHovered = true)}
-	onmouseleave={() => (stripHovered = false)}
+	onmouseenter={() => {
+		const m = column ? measureColumn(column) : null;
+		if (m && m.total > m.viewport + 0.5) stripHovered = true;
+	}}
+	onmouseleave={() => {
+		if (stripHovered) stripHovered = false;
+	}}
 ></div>
 
 <style>

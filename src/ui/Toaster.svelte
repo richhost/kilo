@@ -19,13 +19,18 @@
 	let shown = $state<Shown[]>([]);
 	let column: unknown = null;
 	let seen = 0;
-	let layer = 0;
+	let layer = $state(0);
 	const fromTop = $derived(position.startsWith('top-'));
 
 	const same = (a: Shown[], b: Shown[]) =>
 		a.length === b.length &&
 		a.every(
-			(item, i) => item.id === b[i].id && item.leaving === b[i].leaving && item.title === b[i].title
+			(item, i) =>
+				item.id === b[i].id &&
+				item.leaving === b[i].leaving &&
+				item.title === b[i].title &&
+				item.description === b[i].description &&
+				item.action?.label === b[i].action?.label
 		);
 
 	$effect(() => {
@@ -61,21 +66,24 @@
 
 	// Portals paint in mount order. Remount when a toast arrives so it lands above a dialog opened since,
 	// unless one of its buttons holds keyboard focus.
-	function layerFor(latest: number) {
+	$effect(() => {
+		const latest = toasts.latest;
 		if (latest !== seen && !holds_focus(column)) layer = latest;
 		seen = latest;
-		return layer;
-	}
+	});
 </script>
 
 {#if shown.length > 0}
-	{#key layerFor(toasts.latest)}
+	{#key layer}
 		<Portal>
 			<div
 				class="toaster {position}"
 				{...test_id(testid)}
 				{@attach (node: unknown) => {
 					column = node;
+					return () => {
+						column = null;
+					};
 				}}
 			>
 				{#each shown as item (item.id)}

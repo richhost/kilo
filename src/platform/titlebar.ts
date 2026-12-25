@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { dlopen, FFIType, JSCallback, ptr, type Pointer } from 'bun:ffi';
 
 // GNOME's Wayland compositor draws no server-side titlebar and @gpuix/native@0.11.0 does not
@@ -61,6 +62,19 @@ const DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
 const DWMWA_BORDER_COLOR = 34;
 const DWMWA_CAPTION_COLOR = 35;
 const DWMWA_TEXT_COLOR = 36;
+const WM_SETICON = 0x0080;
+const ICON_SMALL = 0;
+const ICON_BIG = 1;
+const ICON_VERSION = 0x00030000;
+
+function resolveDevIconPath(): string | null {
+	try {
+		const localPath = Bun.fileURLToPath(new URL('../../assets/icon.png', import.meta.url));
+		return existsSync(localPath) ? localPath : null;
+	} catch {
+		return null;
+	}
+}
 
 type Win32Handle = Pointer | bigint;
 
@@ -71,8 +85,17 @@ type Win32Titlebar = {
 let win32: Win32Titlebar | null | 'unavailable' = null;
 let initPromise: Promise<Win32Titlebar | null> | null = null;
 
-function colorref(hex: string) {
-	const value = Number.parseInt(hex.slice(1, 7), 16);
+function colorref(hex: string): number | null {
+	const trimmed = hex.trim().replace(/^#/, '');
+	const normalized =
+		/^[0-9a-f]{3}$/i.test(trimmed)
+			? trimmed
+					.split('')
+					.map((ch) => `${ch}${ch}`)
+					.join('')
+			: trimmed;
+	if (!/^[0-9a-f]{6}$/i.test(normalized)) return null;
+	const value = Number.parseInt(normalized, 16);
 	const red = (value >> 16) & 255;
 	const green = (value >> 8) & 255;
 	const blue = value & 255;
@@ -85,7 +108,30 @@ async function initWin32(): Promise<Win32Titlebar | null> {
 			EnumWindows: { args: [FFIType.ptr, FFIType.ptr], returns: FFIType.i32 },
 			GetWindowThreadProcessId: { args: [FFIType.ptr, FFIType.ptr], returns: FFIType.u32 },
 			GetClassNameW: { args: [FFIType.ptr, FFIType.ptr, FFIType.i32], returns: FFIType.i32 },
-			IsWindow: { args: [FFIType.ptr], returns: FFIType.i32 }
+			IsWindow: { args: [FFIType.ptr], returns: FFIType.i32 },
+			SendMessageW: {
+				args: [FFIType.ptr, FFIType.u32, FFIType.u64, FFIType.ptr],
+				returns: FFIType.i64
+			},
+			CreateIconFromResourceEx: {
+				args: [
+					FFIType.ptr,
+					FFIType.u32,
+					FFIType.i32,
+					FFIType.u32,
+					FFIType.i32,
+					FFIType.i32,
+					FFIType.u32
+				],
+				returns: FFIType.ptr
+			}
+		} as const);
+
+		const shell32 = dlopen('shell32.dll', {
+			ExtractIconExW: {
+				args: [FFIType.ptr, FFIType.i32, FFIType.ptr, FFIType.ptr, FFIType.u32],
+				returns: FFIType.u32
+			}
 		} as const);
 
 		const kernel32 = dlopen('kernel32.dll', {
@@ -106,6 +152,63 @@ async function initWin32(): Promise<Win32Titlebar | null> {
 
 		let hwnd: Win32Handle | null = null;
 		let found: Win32Handle | null = null;
+		let iconAppliedFor: Win32Handle | null = null;
+		let cachedSmallIcon: Win32Handle | null = null;
+		let cachedBigIcon: Win32Handle | null = null;
+
+		const loadWindowIcons = (): { small: Win32Handle | null; big: Win32Handle | null } => {
+			if (cachedSmallIcon || cachedBigIcon) {
+				return { small: cachedSmallIcon, big: cachedBigIcon };
+			}
+			const devIcon = resolveDevIconPath();
+			if (devIcon) {
+				try {
+					const raw = readFileSync(devIcon);
+					cachedSmallIcon = user32.symbols.CreateIconFromResourceEx(
+						ptr(raw),
+						raw.byteLength,
+						1,
+						ICON_VERSION,
+						32,
+						32,
+						0
+					);
+					cachedBigIcon = user32.symbols.CreateIconFromResourceEx(
+						ptr(raw),
+						raw.byteLength,
+						1,
+						ICON_VERSION,
+						64,
+						64,
+						0
+					);
+					if (cachedSmallIcon || cachedBigIcon) {
+						return { small: cachedSmallIcon, big: cachedBigIcon };
+					}
+				} catch {
+					// Fall back to extracting the icon embedded in process.execPath.
+				}
+			}
+			try {
+				const exeWide = Buffer.from(`${process.execPath}\0`, 'utf16le');
+				const largeOut = new BigUint64Array(1);
+				const smallOut = new BigUint64Array(1);
+				const count = shell32.symbols.ExtractIconExW(
+					ptr(exeWide),
+					0,
+					ptr(largeOut),
+					ptr(smallOut),
+					1
+				);
+				if (count > 0) {
+					cachedBigIcon = largeOut[0] !== 0n ? (largeOut[0] as Win32Handle) : null;
+					cachedSmallIcon = smallOut[0] !== 0n ? (smallOut[0] as Win32Handle) : null;
+				}
+			} catch {
+				// Best-effort only.
+			}
+			return { small: cachedSmallIcon, big: cachedBigIcon };
+		};
 
 		const enumerate = new JSCallback(
 			(handle: Win32Handle) => {
@@ -139,9 +242,18 @@ async function initWin32(): Promise<Win32Titlebar | null> {
 				const handle = windowHandle();
 				if (handle === null) return false;
 				setAttr(handle, DWMWA_USE_IMMERSIVE_DARK_MODE, dark ? 1 : 0);
-				setAttr(handle, DWMWA_CAPTION_COLOR, colorref(background));
-				setAttr(handle, DWMWA_TEXT_COLOR, colorref(ink));
-				setAttr(handle, DWMWA_BORDER_COLOR, colorref(border));
+				const captionColor = colorref(background);
+				const textColor = colorref(ink);
+				const borderColor = colorref(border);
+				if (captionColor !== null) setAttr(handle, DWMWA_CAPTION_COLOR, captionColor);
+				if (textColor !== null) setAttr(handle, DWMWA_TEXT_COLOR, textColor);
+				if (borderColor !== null) setAttr(handle, DWMWA_BORDER_COLOR, borderColor);
+				if (iconAppliedFor !== handle) {
+					const { small, big } = loadWindowIcons();
+					if (small) user32.symbols.SendMessageW(handle, WM_SETICON, BigInt(ICON_SMALL), small);
+					if (big) user32.symbols.SendMessageW(handle, WM_SETICON, BigInt(ICON_BIG), big);
+					if (small || big) iconAppliedFor = handle;
+				}
 				return true;
 			}
 		};

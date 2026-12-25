@@ -32,7 +32,6 @@
 
 	const closeDeletePopover = () => {
 		deleteTargetId = null;
-		deletePopoverPos = null;
 	};
 
 	const stageDelete = (id: string, pos: { x: number; y: number } | null) => {
@@ -54,6 +53,7 @@
 	const restDelete = () => {
 		if (deleteVisible) return;
 		deleteHeld = false;
+		deletePopoverPos = null;
 	};
 
 	const deleteOffsetY = $derived(deletePopoverPos ? -4 : 4);
@@ -187,7 +187,6 @@
 		position={spaceMenuPos}
 		onclose={() => {
 			spaceMenuOpen = false;
-			spaceMenuPos = null;
 		}}
 	>
 		<div class="menu-anchor"></div>

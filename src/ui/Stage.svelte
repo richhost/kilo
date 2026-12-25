@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { set_image, type ShadowNode } from 'gpuix-svelte';
 	import { Icon, Tooltip } from 'gpuix-svelte-ui';
-	import { bytes, isSamePath, savedPercent } from '../core/paths.ts';
+	import { isSamePath } from '../core/paths.ts';
 	import type { Row } from '../core/types.ts';
 	import { hasClipboardSupport } from '../platform/desktop.ts';
 	import {
@@ -25,36 +25,10 @@
 
 	const space = $derived(currentSpace());
 	const rows = $derived(space ? rowsOf(space.id) : []);
-	const stats = $derived.by(() => {
-		let doneCount = 0;
-		let working = 0;
-		let failed = 0;
-		let before = 0;
-		let after = 0;
-		for (const row of rows) {
-			if (row.status === 'completed') {
-				doneCount++;
-				before += row.fileSize;
-				after += row.outSize;
-			} else if (row.status === 'processing') {
-				working++;
-			} else if (row.status === 'failed') {
-				failed++;
-			}
-		}
-		return {
-			doneCount,
-			working,
-			failed,
-			before,
-			after,
-			saved: doneCount > 0 ? savedPercent(before, after) : 0
-		};
-	});
 
 	const ROW_HEIGHT = 61;
 	const THUMB_OVERSCAN = 6;
-	const INITIAL_THUMB_END = 24;
+	const INITIAL_THUMB_END = 36;
 
 	let loadStart = $state(0);
 	let loadEnd = $state(INITIAL_THUMB_END);
@@ -81,10 +55,24 @@
 
 	let spotReady = $state(false);
 	let spotNode: ShadowNode | null = null;
+	let openMenuOpen = $state(false);
 	let menuOpen = $state(false);
 	let menuPos = $state<{ x: number; y: number } | null>(null);
 	let menuTarget = $state<Row | null>(null);
 	const canCopy = hasClipboardSupport();
+
+	const openMenuItems = [
+		{
+			label: 'Open files',
+			shortcut: shortcutHint,
+			onselect: () => void openFiles()
+		},
+		{
+			label: 'Open folder',
+			shortcut: folderShortcut,
+			onselect: () => void openFolder()
+		}
+	];
 
 	const activeMenuFile = $derived(
 		menuTarget
@@ -103,7 +91,6 @@
 
 	const closeRowMenu = () => {
 		menuOpen = false;
-		menuPos = null;
 	};
 
 	const menuItems = $derived.by(() => {
@@ -141,66 +128,32 @@
 		if (!spotReady || !spotNode) return;
 		set_image(spotNode, illustrationBytes);
 	});
-
-	const savedText = (value: number) => {
-		const abs = Math.abs(value);
-		if (value > 0) return `−${abs}%`;
-		if (value < 0) return `+${abs}%`;
-		return '0%';
-	};
 </script>
 
-<div class="stage" onfiledrop={(event) => ingest(event.paths ?? [])}>
+<div class="stage" testid="stage" onfiledrop={(event) => ingest(event.paths ?? [])}>
 	<div class="bar">
 		<div class="actions">
-			<Tooltip content={`Open files (${shortcutHint})`} side="bottom" align="start">
-				{#snippet children(hover, focus)}
-					<PillButton
-						size="sm"
-						variant={rows.length === 0 ? 'ghost' : 'soft'}
-						testid="open-files"
-						onclick={openFiles}
-						{...hover}
-						{...focus}
-					>
-						<Icon source={APP_ICONS.files} size={14} />
-						Open files
-					</PillButton>
-				{/snippet}
-			</Tooltip>
-			<Tooltip content={`Open folder (${folderShortcut})`} side="bottom" align="start">
-				{#snippet children(hover, focus)}
-					<PillButton
-						size="sm"
-						variant="ghost"
-						testid="open-folder"
-						onclick={openFolder}
-						{...hover}
-						{...focus}
-					>
-						<Icon source={APP_ICONS.folder} size={14} />
-						Folder
-					</PillButton>
-				{/snippet}
-			</Tooltip>
+			<FadeMenu
+				open={openMenuOpen}
+				items={openMenuItems}
+				side="bottom"
+				align="start"
+				testid="open-menu"
+				onclose={() => (openMenuOpen = false)}
+			>
+				<PillButton
+					size="sm"
+					variant={rows.length === 0 ? 'ghost' : 'soft'}
+					testid="open-menu-trigger"
+					onclick={() => (openMenuOpen = !openMenuOpen)}
+				>
+					<Icon source={APP_ICONS.files} size={14} />
+					Open
+					<Icon name="chevron-down" size={13} />
+				</PillButton>
+			</FadeMenu>
 		</div>
-		<div class="stats">
-			{#if rows.length > 0}
-				<div class="stat">{rows.length} {rows.length === 1 ? 'file' : 'files'}</div>
-				{#if stats.working > 0}
-					<div class="stat muted">{stats.working} working</div>
-				{/if}
-				{#if stats.failed > 0}
-					<div class="stat failed">{stats.failed} failed</div>
-				{/if}
-				{#if stats.doneCount > 0}
-					<div class="stat muted">· {bytes(stats.before)} → {bytes(stats.after)}</div>
-					<div class="delta" class:saved={stats.saved > 0} class:grew={stats.saved < 0}>
-						{savedText(stats.saved)}
-					</div>
-				{/if}
-			{/if}
-		</div>
+		<div class="spacer"></div>
 		<div class="actions">
 			<Tooltip content={`Compress all (${compressShortcut})`} side="bottom" align="end">
 				{#snippet children(hover, focus)}
@@ -311,7 +264,6 @@
 		border-bottom-width: 1px;
 		border-bottom-style: solid;
 		border-bottom-color: var(--ui-border);
-		background-color: var(--surface-stage);
 	}
 	.actions {
 		display: flex;
@@ -320,47 +272,8 @@
 		gap: 6px;
 		flex-shrink: 0;
 	}
-	.stats {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		justify-content: center;
-		gap: 6px;
+	.spacer {
 		flex-grow: 1;
-		min-width: 0;
-		overflow: hidden;
-	}
-	.stat {
-		flex-shrink: 0;
-		font-family: var(--ui-mono);
-		font-size: 11px;
-		white-space: nowrap;
-		color: var(--ui-ink);
-	}
-	.stat.muted {
-		color: var(--ui-muted);
-	}
-	.stat.failed {
-		color: var(--ui-danger);
-	}
-	.delta {
-		flex-shrink: 0;
-		padding: 2px 8px;
-		border-radius: 999px;
-		font-family: var(--ui-mono);
-		font-size: 11px;
-		font-weight: 600;
-		white-space: nowrap;
-		background-color: var(--ui-raised);
-		color: var(--ui-muted);
-	}
-	.delta.saved {
-		background-color: var(--ui-success-wash);
-		color: var(--ui-success);
-	}
-	.delta.grew {
-		background-color: var(--ui-warning-wash);
-		color: var(--ui-warning);
 	}
 	.empty {
 		display: flex;
@@ -369,7 +282,6 @@
 		justify-content: center;
 		flex-grow: 1;
 		padding: 24px 32px 44px;
-		background-color: var(--surface-stage);
 	}
 	.editorial {
 		display: flex;

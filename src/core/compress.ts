@@ -67,24 +67,28 @@ const preparePipeline = async (task: CompressTask) => {
 	const quality = getQuality(format, task.level);
 	const sharpFormat: keyof FormatEnum | 'avif' = format === 'jpg' ? 'jpeg' : format;
 
+	const targetSupportsAnimation = format === 'gif' || format === 'webp';
 	const base = sharp(task.filepath, {
-		animated: needAnimated && format !== 'avif'
+		animated: needAnimated && targetSupportsAnimation
 	});
-	const prepared = task.keepExif
-		? base.keepIccProfile().keepExif()
-		: base.rotate().keepIccProfile();
+	const rotated = base.rotate().keepIccProfile();
+	const prepared = task.keepExif ? rotated.keepExif() : rotated;
+	const resized =
+		task.width !== undefined || task.height !== undefined
+			? prepared.resize({
+					width: task.width,
+					height: task.height,
+					fit: 'inside',
+					withoutEnlargement: true
+				})
+			: prepared;
 
-	const pipeline = prepared
-		.resize({
-			width: task.width,
-			height: task.height
-		})
-		.toFormat(sharpFormat, {
-			quality,
-			mozjpeg: sharpFormat === 'jpeg' ? true : undefined,
-			colors: format === 'gif' ? Number.parseInt(((quality * 256) / 100).toString(), 10) : undefined,
-			dither: format === 'gif' ? 0 : undefined
-		});
+	const pipeline = resized.toFormat(sharpFormat, {
+		quality,
+		mozjpeg: sharpFormat === 'jpeg' ? true : undefined,
+		colors: format === 'gif' ? Math.max(2, Math.min(256, Math.round((quality * 256) / 100))) : undefined,
+		dither: format === 'gif' ? 0 : undefined
+	});
 
 	return { pipeline, format };
 };
@@ -121,28 +125,6 @@ export async function compressToFile(
 			size: info.size,
 			filepath: outFilepath,
 			format
-		};
-	} finally {
-		if (!renamed) {
-			rmSync(tmpPath, { force: true });
-		}
-	}
-}
-
-export async function output(
-	buffer: Buffer,
-	task: Pick<CompressTask, 'outputPath'>
-): Promise<{ size: number; filepath: string }> {
-	const outFilepath = task.outputPath;
-	const tmpPath = join(dirname(outFilepath), `.kilo-${process.pid}-${crypto.randomUUID()}.tmp`);
-	let renamed = false;
-	try {
-		const size = await Bun.write(tmpPath, buffer);
-		renameSync(tmpPath, outFilepath);
-		renamed = true;
-		return {
-			size,
-			filepath: outFilepath
 		};
 	} finally {
 		if (!renamed) {
