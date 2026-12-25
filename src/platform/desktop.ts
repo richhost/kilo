@@ -1,7 +1,15 @@
 import path from 'node:path';
 import { getOriginalWaylandDisplay } from './titlebar.ts';
 
-export { copyFilePath, copyFilePaths, hasClipboardSupport } from './clipboard.ts';
+export {
+	copyFilePath,
+	copyFilePaths,
+	hasClipboardSupport,
+	parseDropFilesPayload,
+	parseUriList,
+	readClipboardPayload,
+	type ClipboardPayload
+} from './clipboard.ts';
 
 const isEnoent = (error: unknown): boolean =>
 	typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT';

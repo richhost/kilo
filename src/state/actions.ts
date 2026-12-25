@@ -1,11 +1,40 @@
+import { mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
+import path from 'node:path';
 import { prompt_for_paths } from 'gpuix-svelte';
 import { toast } from 'gpuix-svelte-ui';
 import { isSamePath } from '../core/paths.ts';
 import { scanDirectory, type ScannedFile } from '../core/scan.ts';
 import type { Row } from '../core/types.ts';
-import { copyFilePath, revealPath, trashPath } from '../platform/desktop.ts';
+import { copyFilePath, readClipboardPayload, revealPath, trashPath } from '../platform/desktop.ts';
 import { addFiles, clearSpace, recompress, removeFile, retryFile } from './queue.svelte.ts';
-import { currentSpace, deleteSpace, patchSpace, rowsOf, ui } from './spaces.svelte.ts';
+import { currentSpace, deleteSpace, getConfigDir, patchSpace, rowsOf, ui } from './spaces.svelte.ts';
+
+const CLIPBOARD_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+const getClipboardDir = () => path.join(getConfigDir(), 'clipboard');
+
+const formatPasteFilename = (): string => {
+	const d = new Date();
+	const pad = (n: number, len = 2) => String(n).padStart(len, '0');
+	return `paste-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}-${pad(d.getMilliseconds(), 3)}.png`;
+};
+
+const pruneOldClipboardFiles = (dir: string) => {
+	try {
+		const cutoff = Date.now() - CLIPBOARD_MAX_AGE_MS;
+		for (const entry of readdirSync(dir)) {
+			const full = path.join(dir, entry);
+			try {
+				const st = statSync(full);
+				if (st.isFile() && st.mtimeMs < cutoff) rmSync(full, { force: true });
+			} catch {
+				// Ignore entries we cannot inspect or remove.
+			}
+		}
+	} catch {
+		// Directory may not exist yet.
+	}
+};
 
 const scan = (targets: string[]) => {
 	const found: ScannedFile[] = [];
@@ -65,6 +94,44 @@ export const openFolder = async () => {
 		prompt: 'Image folder'
 	});
 	if (picked?.length) ingest(picked);
+};
+
+export const pasteFromClipboard = async () => {
+	const space = currentSpace();
+	if (!space) return;
+	let payload;
+	try {
+		payload = await readClipboardPayload();
+	} catch (error) {
+		toast({
+			title: 'Could not read clipboard',
+			description: error instanceof Error ? error.message : String(error),
+			tone: 'danger'
+		});
+		return;
+	}
+	if (!payload) {
+		toast('No images in clipboard');
+		return;
+	}
+	if (payload.kind === 'files') {
+		ingest(payload.paths);
+		return;
+	}
+	try {
+		const dir = getClipboardDir();
+		pruneOldClipboardFiles(dir);
+		mkdirSync(dir, { recursive: true });
+		const targetPath = path.join(dir, formatPasteFilename());
+		await Bun.write(targetPath, payload.buffer);
+		ingest([targetPath]);
+	} catch (error) {
+		toast({
+			title: 'Could not save pasted image',
+			description: error instanceof Error ? error.message : String(error),
+			tone: 'danger'
+		});
+	}
 };
 
 export const chooseOutputDir = async () => {

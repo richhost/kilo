@@ -3,7 +3,7 @@
 	import { key_of, repeats } from 'gpuix-svelte-ui';
 	import { syncTitlebar } from './src/platform/titlebar.ts';
 	import { registerAppFonts } from './src/platform/fonts.ts';
-	import { compressAgain, openFiles, openFolder } from './src/state/actions.ts';
+	import { compressAgain, openFiles, openFolder, pasteFromClipboard } from './src/state/actions.ts';
 	import { setWindowBounds, ui } from './src/state/spaces.svelte.ts';
 	import Panel from './src/ui/Panel.svelte';
 	import Toaster from './src/ui/Toaster.svelte';
@@ -51,6 +51,9 @@
 			} else if (key === 'enter') {
 				e.preventDefault();
 				compressAgain();
+			} else if (key === 'v' && !e.editing && !e.modifiers?.shift) {
+				e.preventDefault();
+				void pasteFromClipboard();
 			}
 		});
 	});

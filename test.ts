@@ -26,7 +26,9 @@ Bun.env.KILO_CACHE_DIR = cacheDir;
 const { getGifFrameCount, zip } = await import('./src/core/compress.ts');
 const { scanDirectory } = await import('./src/core/scan.ts');
 const { isSamePath, outputPathFor, sanitizeSuffix } = await import('./src/core/paths.ts');
-const { hasClipboardSupport } = await import('./src/platform/desktop.ts');
+const { hasClipboardSupport, parseDropFilesPayload, parseUriList } = await import(
+	'./src/platform/desktop.ts'
+);
 const { shouldPreferXWayland } = await import('./src/platform/titlebar.ts');
 const {
 	clearEmbeddedNativesForTest,
@@ -53,7 +55,7 @@ const { clearThumbCache, getThumb, getThumbPixels, invalidateThumb } = await imp
 );
 const { default: App } = await import('./App.svelte');
 
-const CORE_CHECKS = 38;
+const CORE_CHECKS = 40;
 const UI_CHECKS = 12;
 
 try {
@@ -503,8 +505,25 @@ try {
 	);
 	clearEmbeddedNativesForTest();
 
-	// 10. Clipboard capability helper & Linux GNOME XWayland fallback check.
+	// 10. Clipboard capability helper, parsers, & Linux GNOME XWayland fallback check.
 	check('hasClipboardSupport returns boolean', typeof hasClipboardSupport(), 'boolean');
+	const dropPaths = ['C:\\a\\one.png', 'C:\\b\\two.jpg'];
+	const dropBody = Buffer.from(`${dropPaths.join('\0')}\0\0`, 'utf16le');
+	const dropPayload = Buffer.alloc(20 + dropBody.byteLength);
+	dropPayload.writeUInt32LE(20, 0);
+	dropPayload.writeUInt32LE(1, 16);
+	dropBody.copy(dropPayload, 20);
+	check(
+		'parseDropFilesPayload decodes UTF-16LE DROPFILES list',
+		JSON.stringify(parseDropFilesPayload(dropPayload)),
+		JSON.stringify(dropPaths)
+	);
+	const uriInput = `# comment\r\n${Bun.pathToFileURL(samplePath).href}\r\n\r\n`;
+	check(
+		'parseUriList ignores comments and decodes file URIs',
+		JSON.stringify(parseUriList(uriInput)),
+		JSON.stringify([path.resolve(samplePath)])
+	);
 	check(
 		'shouldPreferXWayland targets GNOME Wayland with XWayland unless opted out',
 		shouldPreferXWayland('linux', {

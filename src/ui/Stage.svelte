@@ -12,6 +12,7 @@
 		ingest,
 		openFiles,
 		openFolder,
+		pasteFromClipboard,
 		removeRow,
 		retryRow,
 		showFile
@@ -50,6 +51,7 @@
 	const mod = process.platform === 'darwin' ? '⌘' : 'Ctrl+';
 	const shortcutHint = `${mod}O`;
 	const folderShortcut = `${mod}Shift+O`;
+	const pasteShortcut = `${mod}V`;
 	const compressShortcut = `${mod}Enter`;
 	const illustrationBytes = $derived(new TextEncoder().encode(emptyIllustrationSvg(ui.dark)));
 
@@ -71,6 +73,12 @@
 			label: 'Open folder',
 			shortcut: folderShortcut,
 			onselect: () => void openFolder()
+		},
+		{ separator: true as const },
+		{
+			label: 'Paste from clipboard',
+			shortcut: pasteShortcut,
+			onselect: () => void pasteFromClipboard()
 		}
 	];
 
