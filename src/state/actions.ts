@@ -7,7 +7,14 @@ import { scanDirectory, type ScannedFile } from '../core/scan.ts';
 import type { Row } from '../core/types.ts';
 import { copyFilePath, readClipboardPayload, revealPath, trashPath } from '../platform/desktop.ts';
 import { addFiles, clearSpace, recompress, removeFile, retryFile } from './queue.svelte.ts';
-import { currentSpace, deleteSpace, getConfigDir, patchSpace, rowsOf, ui } from './spaces.svelte.ts';
+import {
+	currentSpace,
+	deleteSpace,
+	getConfigDir,
+	patchSpace,
+	rowsOf,
+	ui
+} from './spaces.svelte.ts';
 
 const CLIPBOARD_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 

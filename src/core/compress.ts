@@ -86,16 +86,15 @@ const preparePipeline = async (task: CompressTask) => {
 	const pipeline = resized.toFormat(sharpFormat, {
 		quality,
 		mozjpeg: sharpFormat === 'jpeg' ? true : undefined,
-		colors: format === 'gif' ? Math.max(2, Math.min(256, Math.round((quality * 256) / 100))) : undefined,
+		colors:
+			format === 'gif' ? Math.max(2, Math.min(256, Math.round((quality * 256) / 100))) : undefined,
 		dither: format === 'gif' ? 0 : undefined
 	});
 
 	return { pipeline, format };
 };
 
-export const zip = async (
-	task: CompressTask
-): Promise<{ buffer: Buffer; format: SharpFormat }> => {
+export const zip = async (task: CompressTask): Promise<{ buffer: Buffer; format: SharpFormat }> => {
 	const { pipeline, format } = await preparePipeline(task);
 	const buffer = await pipeline.toBuffer();
 	return { buffer, format };
@@ -111,7 +110,9 @@ export async function compressToFile(
 	const { pipeline, format } = await preparePipeline(task);
 	if (options?.shouldCommit && !options.shouldCommit()) return null;
 
-	const outFilepath = options?.resolveOutputPath ? options.resolveOutputPath(format) : task.outputPath;
+	const outFilepath = options?.resolveOutputPath
+		? options.resolveOutputPath(format)
+		: task.outputPath;
 	const outDir = dirname(outFilepath);
 	mkdirSync(outDir, { recursive: true });
 	const tmpPath = join(outDir, `.kilo-${process.pid}-${crypto.randomUUID()}.tmp`);

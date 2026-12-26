@@ -64,9 +64,7 @@ export function getNativeCacheBaseDir(): string {
 	}
 	if (process.platform === 'win32') {
 		const localAppData =
-			Bun.env.LOCALAPPDATA ||
-			Bun.env.APPDATA ||
-			path.join(homedir(), 'AppData', 'Local');
+			Bun.env.LOCALAPPDATA || Bun.env.APPDATA || path.join(homedir(), 'AppData', 'Local');
 		return path.join(localAppData, 'kilo', 'native');
 	}
 	if (process.platform === 'darwin') {

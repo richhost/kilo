@@ -12,7 +12,13 @@
 		position = 'bottom-right',
 		testid = null
 	}: {
-		position?: 'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right';
+		position?:
+			| 'top-left'
+			| 'top-center'
+			| 'top-right'
+			| 'bottom-left'
+			| 'bottom-center'
+			| 'bottom-right';
 		testid?: string | null;
 	} = $props();
 

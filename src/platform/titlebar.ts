@@ -27,7 +27,9 @@ export function shouldPreferXWayland(
 function unsetNativeEnv(name: string): boolean {
 	const key = Buffer.from(`${name}\0`);
 	for (const candidate of ['libc.so.6', 'libc.musl-x86_64.so.1', 'libc.musl-aarch64.so.1']) {
-		let lib: ReturnType<typeof dlopen<{ unsetenv: { args: [typeof FFIType.cstring]; returns: typeof FFIType.i32 } }>> | null = null;
+		let lib: ReturnType<
+			typeof dlopen<{ unsetenv: { args: [typeof FFIType.cstring]; returns: typeof FFIType.i32 } }>
+		> | null = null;
 		try {
 			lib = dlopen(candidate, {
 				unsetenv: { args: [FFIType.cstring], returns: FFIType.i32 }
@@ -87,13 +89,12 @@ let initPromise: Promise<Win32Titlebar | null> | null = null;
 
 function colorref(hex: string): number | null {
 	const trimmed = hex.trim().replace(/^#/, '');
-	const normalized =
-		/^[0-9a-f]{3}$/i.test(trimmed)
-			? trimmed
-					.split('')
-					.map((ch) => `${ch}${ch}`)
-					.join('')
-			: trimmed;
+	const normalized = /^[0-9a-f]{3}$/i.test(trimmed)
+		? trimmed
+				.split('')
+				.map((ch) => `${ch}${ch}`)
+				.join('')
+		: trimmed;
 	if (!/^[0-9a-f]{6}$/i.test(normalized)) return null;
 	const value = Number.parseInt(normalized, 16);
 	const red = (value >> 16) & 255;

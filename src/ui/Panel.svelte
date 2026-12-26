@@ -14,7 +14,9 @@
 		if (!space) return '';
 		const writesToOriginal = space.originalOutput || !space.outputDir;
 		if (!writesToOriginal || space.suffix !== '') return '';
-		return space.format === 'original' ? 'Overwrites original files' : 'May overwrite matching files';
+		return space.format === 'original'
+			? 'Overwrites original files'
+			: 'May overwrite matching files';
 	});
 
 	const saveTargets = [
@@ -175,7 +177,12 @@
 						<div class="dir" class:dir-empty={!space.outputDir}>
 							{space.outputDir || 'No folder selected'}
 						</div>
-						<PillButton size="sm" variant="soft" testid="choose-output-dir" onclick={chooseOutputDir}>
+						<PillButton
+							size="sm"
+							variant="soft"
+							testid="choose-output-dir"
+							onclick={chooseOutputDir}
+						>
 							{space.outputDir ? 'Change' : 'Choose'}
 						</PillButton>
 					</div>

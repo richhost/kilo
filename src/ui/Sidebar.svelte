@@ -208,12 +208,7 @@
 			testid="delete-space-popover"
 			style="padding: 0; border-width: 0; background-color: transparent;"
 		>
-			<Tooltip
-				content="Delete space"
-				side="top"
-				align="center"
-				open={deleteHeld ? false : null}
-			>
+			<Tooltip content="Delete space" side="top" align="center" open={deleteHeld ? false : null}>
 				{#snippet children(hover, focus)}
 					<PillButton
 						size="sm"
@@ -244,9 +239,7 @@
 					onmotioncomplete={restDelete}
 				>
 					<div class="confirm-title">Delete space?</div>
-					<div class="confirm-body">
-						Remove "{deleteLabel}" and clear its queued files?
-					</div>
+					<div class="confirm-body">Remove "{deleteLabel}" and clear its queued files?</div>
 					<div class="confirm-actions">
 						<PillButton
 							size="sm"

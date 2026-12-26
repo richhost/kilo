@@ -138,7 +138,9 @@
 			onclick={() => (open ? (open = false) : show())}
 			onkeydown={keydown}
 		>
-			<div class="value" class:placeholder={selected === null}>{selected?.label ?? placeholder}</div>
+			<div class="value" class:placeholder={selected === null}>
+				{selected?.label ?? placeholder}
+			</div>
 			<Icon name="chevron-down" size={14} />
 		</div>
 		{#snippet content()}

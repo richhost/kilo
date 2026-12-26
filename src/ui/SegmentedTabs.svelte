@@ -1,6 +1,12 @@
 <script lang="ts">
 	import { activates, chorded, key_of, type KeyLike } from 'gpuix-svelte-ui/keys';
-	import { aria_disabled, focus_node, own_hitbox, test_id, type Option } from 'gpuix-svelte-ui/shared';
+	import {
+		aria_disabled,
+		focus_node,
+		own_hitbox,
+		test_id,
+		type Option
+	} from 'gpuix-svelte-ui/shared';
 	import { segmentMotion } from './motion.ts';
 
 	let {

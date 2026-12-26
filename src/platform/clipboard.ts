@@ -417,7 +417,12 @@ export const readClipboardPayload = async (): Promise<ClipboardPayload> => {
 	}
 
 	if (process.platform === 'darwin') {
-		const res = await runCommandCapture('osascript', ['-l', 'JavaScript', '-e', MAC_READ_CLIPBOARD_JXA]);
+		const res = await runCommandCapture('osascript', [
+			'-l',
+			'JavaScript',
+			'-e',
+			MAC_READ_CLIPBOARD_JXA
+		]);
 		if (res.code !== 0) return null;
 		try {
 			const parsed = JSON.parse(res.stdout.toString('utf8').trim()) as
@@ -443,7 +448,9 @@ export const readClipboardPayload = async (): Promise<ClipboardPayload> => {
 			: undefined;
 
 	if (Bun.which('wl-paste')) {
-		const uriRes = await runCommandCapture('wl-paste', ['--type', 'text/uri-list'], { env: spawnEnv });
+		const uriRes = await runCommandCapture('wl-paste', ['--type', 'text/uri-list'], {
+			env: spawnEnv
+		});
 		if (uriRes.code === 0) {
 			const paths = parseUriList(uriRes.stdout.toString('utf8'));
 			if (paths.length > 0) return { kind: 'files', paths };
@@ -456,12 +463,24 @@ export const readClipboardPayload = async (): Promise<ClipboardPayload> => {
 	}
 
 	if (Bun.which('xclip')) {
-		const uriRes = await runCommandCapture('xclip', ['-selection', 'clipboard', '-t', 'text/uri-list', '-o']);
+		const uriRes = await runCommandCapture('xclip', [
+			'-selection',
+			'clipboard',
+			'-t',
+			'text/uri-list',
+			'-o'
+		]);
 		if (uriRes.code === 0) {
 			const paths = parseUriList(uriRes.stdout.toString('utf8'));
 			if (paths.length > 0) return { kind: 'files', paths };
 		}
-		const imgRes = await runCommandCapture('xclip', ['-selection', 'clipboard', '-t', 'image/png', '-o']);
+		const imgRes = await runCommandCapture('xclip', [
+			'-selection',
+			'clipboard',
+			'-t',
+			'image/png',
+			'-o'
+		]);
 		if (imgRes.code === 0 && imgRes.stdout.byteLength > 0) {
 			return { kind: 'image', buffer: imgRes.stdout, ext: 'png' };
 		}

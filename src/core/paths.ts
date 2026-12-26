@@ -52,13 +52,8 @@ const pickUniquePath = (dir: string, stem: string, ext: string, reserved: Set<st
 	}
 };
 
-export const uniqueOutputPath = (
-	filepath: string,
-	space: Space,
-	reserved: Set<string>
-): string => {
-	const dir =
-		!space.originalOutput && space.outputDir ? space.outputDir : path.dirname(filepath);
+export const uniqueOutputPath = (filepath: string, space: Space, reserved: Set<string>): string => {
+	const dir = !space.originalOutput && space.outputDir ? space.outputDir : path.dirname(filepath);
 	const base = path.basename(filepath, path.extname(filepath));
 	const ext = targetExtname(filepath, space.format);
 	return pickUniquePath(dir, `${base}${sanitizeSuffix(space.suffix)}`, ext, reserved);
@@ -76,8 +71,7 @@ export const uniquePathWithExt = (
 };
 
 export const outputPathFor = (filepath: string, space: Space): string => {
-	const dir =
-		!space.originalOutput && space.outputDir ? space.outputDir : path.dirname(filepath);
+	const dir = !space.originalOutput && space.outputDir ? space.outputDir : path.dirname(filepath);
 	const base = path.basename(filepath, path.extname(filepath));
 	return path.join(
 		dir,

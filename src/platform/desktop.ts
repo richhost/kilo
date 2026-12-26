@@ -14,7 +14,9 @@ export {
 const isEnoent = (error: unknown): boolean =>
 	typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT';
 
-const linuxChildEnv = (extra?: Record<string, string>): Record<string, string | undefined> | undefined => {
+const linuxChildEnv = (
+	extra?: Record<string, string>
+): Record<string, string | undefined> | undefined => {
 	const originalWayland =
 		process.platform === 'linux' && !Bun.env.WAYLAND_DISPLAY
 			? getOriginalWaylandDisplay()

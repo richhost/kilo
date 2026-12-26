@@ -124,7 +124,9 @@ const trim = Bun.argv.includes('--trim');
 const archive = Bun.argv.includes('--archive');
 
 if (trim && !aot) {
-	throw new Error('`--trim` requires `--aot` with Bun 1.5 + gpuix-svelte. Run `bun build.ts --aot --trim`.');
+	throw new Error(
+		'`--trim` requires `--aot` with Bun 1.5 + gpuix-svelte. Run `bun build.ts --aot --trim`.'
+	);
 }
 
 // Under Bun 1.5 `--aot`, constant `require()` paths bypass `Module.prototype.require` and Bun
@@ -134,7 +136,8 @@ const collected = collectNativeAssets(!aot);
 const fingerprint = await computeFingerprint(collected);
 
 const importLines = collected.map(
-	(asset, index) => `import asset${index} from ${JSON.stringify(asset.importPath)} with { type: 'file' };`
+	(asset, index) =>
+		`import asset${index} from ${JSON.stringify(asset.importPath)} with { type: 'file' };`
 );
 const assetEntries = collected.map(
 	(asset, index) =>

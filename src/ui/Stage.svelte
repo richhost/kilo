@@ -236,9 +236,11 @@
 				<FileRow
 					{file}
 					visible={index >= loadStart && index < loadEnd}
-					menuOpen={menuOpen &&
+					menuOpen={
+						menuOpen &&
 						activeMenuFile?.spaceId === file.spaceId &&
-						activeMenuFile?.filepath === file.filepath}
+						activeMenuFile?.filepath === file.filepath
+					}
 					onopenmenu={openRowMenu}
 				/>
 			{/snippet}

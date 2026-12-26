@@ -85,7 +85,10 @@
 		const maxScroll = m.total - m.viewport;
 		if (maxScroll <= 0.5) return;
 
-		const thumbH = Math.min(m.viewport, Math.max(NATIVE_THUMB_MIN, (m.viewport * m.viewport) / m.total));
+		const thumbH = Math.min(
+			m.viewport,
+			Math.max(NATIVE_THUMB_MIN, (m.viewport * m.viewport) / m.total)
+		);
 		const travel = m.viewport - thumbH;
 		if (travel <= 0) return;
 

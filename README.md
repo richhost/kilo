@@ -31,12 +31,12 @@
 
 ## Keyboard Shortcuts
 
-| Windows / Linux | macOS | Action |
-| --- | --- | --- |
-| `Ctrl+O` | `⌘O` | Open image files |
-| `Ctrl+Shift+O` | `⌘⇧O` | Open folder (recursive scan) |
-| `Ctrl+Enter` | `⌘⏎` | Re-compress active Space queue |
-| `Esc` | `Esc` | Dismiss active menu, popover, or dialog |
+| Windows / Linux | macOS | Action                                  |
+| --------------- | ----- | --------------------------------------- |
+| `Ctrl+O`        | `⌘O`  | Open image files                        |
+| `Ctrl+Shift+O`  | `⌘⇧O` | Open folder (recursive scan)            |
+| `Ctrl+Enter`    | `⌘⏎`  | Re-compress active Space queue          |
+| `Esc`           | `Esc` | Dismiss active menu, popover, or dialog |
 
 ## Install
 
@@ -56,6 +56,10 @@ bun run start
 
 # Typecheck TypeScript and Svelte components
 bun run typecheck
+
+# Format code with oxfmt (or check formatting only)
+bun run format
+bun run format:check
 
 # Run unit, platform, and headless GPUI tests
 bun run test

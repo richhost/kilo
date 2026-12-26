@@ -12,6 +12,8 @@ GPUI's elements, styling and events follow their own rules. Fetch `https://gpuix
 bun run start        # opens the hot-reloading GPUI window (app.ts)
 bun run test         # runs test.ts via gpuix-svelte (domain + platform + GPUI headless hit-testing)
 bun run typecheck    # tsc --noEmit and svelte-check --fail-on-warnings
+bun run format       # formats the repository with oxfmt
+bun run format:check # checks formatting with oxfmt
 bun run build        # compiles standalone.ts + embedded natives into dist/
 bun build.ts --archive  # builds single-file executable, release zip archive, and update fragment
 ```

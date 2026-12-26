@@ -26,15 +26,11 @@ Bun.env.KILO_CACHE_DIR = cacheDir;
 const { getGifFrameCount, zip } = await import('./src/core/compress.ts');
 const { scanDirectory } = await import('./src/core/scan.ts');
 const { isSamePath, outputPathFor, sanitizeSuffix } = await import('./src/core/paths.ts');
-const { hasClipboardSupport, parseDropFilesPayload, parseUriList } = await import(
-	'./src/platform/desktop.ts'
-);
+const { hasClipboardSupport, parseDropFilesPayload, parseUriList } =
+	await import('./src/platform/desktop.ts');
 const { shouldPreferXWayland } = await import('./src/platform/titlebar.ts');
-const {
-	clearEmbeddedNativesForTest,
-	ensureEmbeddedNatives,
-	registerEmbeddedNatives
-} = await import('./src/platform/native-runtime.ts');
+const { clearEmbeddedNativesForTest, ensureEmbeddedNatives, registerEmbeddedNatives } =
+	await import('./src/platform/native-runtime.ts');
 const {
 	currentSpace,
 	deleteSpace,
@@ -50,9 +46,8 @@ const {
 	upsertRows
 } = await import('./src/state/spaces.svelte.ts');
 const { addFiles, clearSpace, retryFile } = await import('./src/state/queue.svelte.ts');
-const { clearThumbCache, getThumb, getThumbPixels, invalidateThumb } = await import(
-	'./src/state/thumbs.ts'
-);
+const { clearThumbCache, getThumb, getThumbPixels, invalidateThumb } =
+	await import('./src/state/thumbs.ts');
 const { default: App } = await import('./App.svelte');
 
 const CORE_CHECKS = 40;
@@ -194,9 +189,9 @@ try {
 		'both deduplicated files exist on disk',
 		Boolean(
 			rowA &&
-				rowB &&
-				(await Bun.file(rowA.outputPath).exists()) &&
-				(await Bun.file(rowB.outputPath).exists())
+			rowB &&
+			(await Bun.file(rowA.outputPath).exists()) &&
+			(await Bun.file(rowB.outputPath).exists())
 		),
 		true
 	);
@@ -264,11 +259,11 @@ try {
 		'getThumbPixels caches RGBA buffers, skips dead requests, and invalidates',
 		Boolean(
 			px1 &&
-				px1.pixels.byteLength === px1.width * px1.height * 4 &&
-				px1 === px2 &&
-				pxSkipped === null &&
-				px3 &&
-				px3 !== px1
+			px1.pixels.byteLength === px1.width * px1.height * 4 &&
+			px1 === px2 &&
+			pxSkipped === null &&
+			px3 &&
+			px3 !== px1
 		),
 		true
 	);
@@ -424,10 +419,10 @@ try {
 		'normalizeSpace clamps level and maps jpeg to jpg',
 		Boolean(
 			normalized &&
-				normalized.format === 'jpg' &&
-				normalized.level === 9 &&
-				normalized.width === undefined &&
-				normalized.height === undefined
+			normalized.format === 'jpg' &&
+			normalized.level === 9 &&
+			normalized.width === undefined &&
+			normalized.height === undefined
 		),
 		true
 	);
@@ -495,11 +490,11 @@ try {
 		'embedded native runtime extracts assets and prunes old cache',
 		Boolean(
 			extractedDir &&
-				extractedDir === secondHit &&
-				(await Bun.file(path.join(extractedDir, '.ready')).exists()) &&
-				(await Bun.file(path.join(extractedDir, 'node_modules/@img/test/dummy.bin')).text()) ===
-					'native-payload' &&
-				!existsSync(staleNativeDir)
+			extractedDir === secondHit &&
+			(await Bun.file(path.join(extractedDir, '.ready')).exists()) &&
+			(await Bun.file(path.join(extractedDir, 'node_modules/@img/test/dummy.bin')).text()) ===
+				'native-payload' &&
+			!existsSync(staleNativeDir)
 		),
 		true
 	);
@@ -600,11 +595,7 @@ try {
 			);
 			click_test_id('about-close');
 			clock_fast_forward(250);
-			check(
-				'click about-close dismisses About dialog',
-				!all_text().includes('About Kilo'),
-				true
-			);
+			check('click about-close dismisses About dialog', !all_text().includes('About Kilo'), true);
 
 			click_test_id('save-into-original');
 			check(
